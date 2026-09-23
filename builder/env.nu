@@ -77,11 +77,24 @@ export def compiler-caches []: nothing -> record {
   $rust | merge $go
 }
 
+# build-time python modules (jinja2, packaging): the site-packages of the build tools and of what
+# they propagate on PYTHONPATH, so whatever build system finds python3 on PATH also finds its
+# modules. Only buildDependencies, never target ones. A site-packages without a module (cpython's
+# own holds just a README) does not count: a build with nothing but python3 gets no PYTHONPATH.
+# The python and pyapp build systems and a package's own `env` set theirs later and win
+def python-path [a: record]: nothing -> record {
+  let dirs = (dep-closure $a.buildDependencies | get root
+    | each {|r| files --dirs $"($r)/lib/python3*/site-packages" } | flatten
+    | where {|d| ls $d | any {|e| $e.type == dir or $e.name =~ '\.(py|so|pth)$' } })
+  if ($dirs | is-empty) { {} } else { {PYTHONPATH: ($dirs | str join ":")} }
+}
+
 export def --env main [a: record, deps: list<record>, out: string]: nothing -> nothing {
   load-env (sandbox-dirs $a $out)
   load-env (reproducible $a)
   load-env (toolchain $a $deps)
   load-env (package-cc $a $deps)
+  load-env (python-path $a)
   # exported env is for what runs during the build: from build tools, not target dependencies
   load-env ($a.buildDependencies | each { (exports-of $in).env } | reduce -f {} {|it, acc| $acc | merge $it })
   load-env ($a.spec.env? | default {})
