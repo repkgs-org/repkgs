@@ -6,6 +6,7 @@
 // the ELF embeds interp, RUNPATH and native libraries as absolute store paths.
 #pragma once
 
+#include <filesystem>
 #include <span>
 #include <string>
 #include <string_view>
@@ -42,6 +43,11 @@ struct DepInfo {
   std::vector<std::string> env;
 };
 auto ParseDepInfo(std::string_view text) -> DepInfo;
+
+// The artifacts of one rustc run as one blob: "<name> <octal mode> <size>\n<bytes>" per file.
+// UnpackFiles writes them into `dir`
+auto PackFiles(std::span<const std::string> paths) -> std::string;
+auto UnpackFiles(std::string_view blob, const std::filesystem::path& dir) -> bool;
 
 auto RunRustcMode(std::span<const std::string> args, const std::string& socket_path) -> int;
 
