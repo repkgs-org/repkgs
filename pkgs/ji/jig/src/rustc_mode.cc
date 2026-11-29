@@ -376,6 +376,10 @@ auto RunRustcMode(std::span<const std::string> args, const std::string& socket_p
   const DepInfo info = ParseDepInfo(*dep_text);
   const Manifest manifest = BuildManifest(cache, request_key, info.inputs,
                                           fs::absolute(inv.source).lexically_normal().string(), {}, info.env);
+  if (!manifest.complete) {
+    LogOutcome("rustc", Outcome::kMissUnstored, missed, clock);
+    return 0;
+  }
   cache.Put(slot::Manifest(request_key), manifest.text);
   cache.Put(slot::Object(manifest.result_key), PackFiles(info.outputs));
   cache.Put(slot::Stderr(manifest.result_key), run.stderr_text);

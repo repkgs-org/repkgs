@@ -854,6 +854,96 @@ void TestNixStore() {
                   R"a(["-c","echo \"hi\"\n"],[("a","2"),("b","1"),("out","/o")]))a");
 }
 
+auto ArHeader(std::string_view name, std::uint64_t size) -> std::string {
+  return std::format("{:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n", name, "0", "0", "0", "644", size);
+}
+
+// A thin archive (meson's internal static libraries, llvm-ar csrDT) holds member names, sizes and
+// the symbol table, not member bytes: a member that changes and keeps its size and symbols leaves
+// the archive as it was. Its identity covers each member's, a missing member is no identity, and
+// a regular archive is identified by its bytes as before
+void TestThinArchiveIdentity() {
+  const jig::Store& store = jig::Store::Get();
+  const fs::path dir = fs::temp_directory_path() / std::format("jig-thin-{}", ::getpid());
+  fs::create_directories(dir / "sub");
+  assert(WriteFile(dir / "sub/a.o", "AAAA"));
+  assert(WriteFile(dir / "b.o", "BB"));
+  const std::string names = "sub/a.o/\nb.o/\n";
+  const std::string thin = std::string("!<thin>\n") + ArHeader("/", 4) + std::string(4, '\0') +
+                           ArHeader("//", names.size()) + names + ArHeader("/0", 4) + ArHeader("/9", 2);
+  const std::string archive = (dir / "libt.a").string();
+  assert(WriteFile(archive, thin));
+  const std::optional<std::string> first = store.InputId(archive);
+  assert(first && first->starts_with("T:"));
+  assert(store.InputId(archive) == first);  // stable
+
+  // same size, same archive bytes, another member: another identity
+  assert(WriteFile(dir / "sub/a.o", "CCCC"));
+  assert(jig::ReadFile(archive) == thin);
+  const std::optional<std::string> second = store.InputId(archive);
+  assert(second && *second != *first);
+  assert(WriteFile(dir / "b.o", "XX"));  // the last member counts too
+  assert(store.InputId(archive) != second);
+  assert(WriteFile(dir / "sub/a.o", "AAAA"));
+  assert(WriteFile(dir / "b.o", "BB"));
+  assert(store.InputId(archive) == first);
+
+  // what lld's depfile names (the archive, not its members) goes through the same identity
+  const jig::RequestKey key(jig::Tool::kCc, jig::HashOf("link"));
+  jig::CacheClient offline;
+  const jig::Manifest manifest = jig::BuildManifest(offline, key, V({archive.c_str()}), "prog");
+  assert(jig::ValidateManifest(offline, key, manifest.text) == manifest.result_key);
+  assert(WriteFile(dir / "sub/a.o", "CCCC"));
+  assert(jig::ValidateManifest(offline, key, manifest.text).error_or("") == "inputs-changed:" + archive);
+
+  // a missing member: no identity, so never a hit
+  fs::remove(dir / "sub/a.o");
+  assert(!store.InputId(archive));
+  assert(jig::ValidateManifest(offline, key, manifest.text).error_or("") == "inputs-changed:" + archive);
+  fs::remove_all(dir);
+}
+
+void TestThinArchiveEdges() {
+  const jig::Store& store = jig::Store::Get();
+  const fs::path dir = fs::temp_directory_path() / std::format("jig-thin-edges-{}", ::getpid());
+  fs::create_directories(dir);
+  assert(WriteFile(dir / "b.o", "BB"));
+  // a member named by its absolute path; a member that is a thin archive (itself here) has no identity
+  const std::string abs_names = (dir / "b.o").string() + "/\n";
+  assert(WriteFile(dir / "liba.a", std::string("!<thin>\n") + ArHeader("//", abs_names.size()) + abs_names +
+                                       (abs_names.size() % 2 == 0 ? "" : "\n") + ArHeader("/0", 2)));
+  const std::optional<std::string> absolute = store.InputId((dir / "liba.a").string());
+  assert(absolute && absolute->starts_with("T:"));
+  assert(WriteFile(dir / "b.o", "YY"));
+  assert(store.InputId((dir / "liba.a").string()) != absolute);
+  assert(WriteFile(dir / "libself.a", std::string("!<thin>\n") + ArHeader("libself.a/", 2)));
+  assert(!store.InputId((dir / "libself.a").string()));
+  // only lld's depfile names it (-L. -lnest): a thin archive with a thin member (lld only warns) has
+  // no identity. The manifest must not leave it out, or it would match after any member change
+  const std::string nest_names = "libself.a/\nsub/w.o/\n";
+  fs::create_directories(dir / "sub");
+  assert(WriteFile(dir / "sub/w.o", "WWWW"));
+  const std::string nest = (dir / "libnest.a").string();
+  assert(WriteFile(nest, std::string("!<thin>\n") + ArHeader("//", nest_names.size()) + nest_names + ArHeader("/0", 2) +
+                             ArHeader("/11", 4)));
+  assert(!store.InputId(nest));
+  const jig::RequestKey link(jig::Tool::kCc, jig::HashOf("link -L. -lnest"));
+  jig::CacheClient offline;
+  const jig::Manifest seen = jig::BuildManifest(offline, link, V({nest.c_str(), "/nonexistent.a"}), "prog");
+  assert(WriteFile(dir / "sub/w.o", "VVVV"));
+  assert(!seen.complete || !jig::ValidateManifest(offline, link, seen.text));
+  assert(!seen.complete);
+  // a header cut short is no archive to trust
+  assert(WriteFile(dir / "libcut.a", std::string("!<thin>\n") + ArHeader("b.o/", 2).substr(0, 30)));
+  assert(!store.InputId((dir / "libcut.a").string()));
+
+  // a regular archive holds its members' bytes: identified by them, as any file
+  const std::string regular = std::string("!<arch>\n") + ArHeader("a.o/", 4) + "AAAA";
+  assert(WriteFile(dir / "libr.a", regular));
+  assert(store.InputId((dir / "libr.a").string()) == "C:" + jig::HashOf(regular).hex());
+  fs::remove_all(dir);
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(bugprone-exception-escape): a throwing test is a failing test
@@ -888,6 +978,8 @@ auto main() -> int {
   TestGoCache();
   TestGoToolchainId();
   TestBinaryImage();
+  TestThinArchiveIdentity();
+  TestThinArchiveEdges();
   TestMachOFixup();
   TestNixStore();
   std::println("jig_test: ok");
