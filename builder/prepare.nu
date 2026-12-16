@@ -73,7 +73,8 @@ export def --env main [
   $env.PKGS_RESULT = $a.outputs.out
   # 0 is nix for "all of them"
   let njobs = ($env.NIX_BUILD_CORES? | default "0" | into int | if $in > 0 { $in } else { sys cpu | length })
-  let deps = (dep-closure $a.dependencies)
+  # a dependency's `dev` output where it has one (Windows): exports-of finds its `out` from there
+  let deps = (dep-closure ($a.devDependencies? | default $a.dependencies))
   env $a $deps $out
   let plat = (resolve-platform $a.platform)
   let cache = ($"($env.NIX_STORE | path dirname)/var/nix/jigd/socket" | path exists)
