@@ -16,7 +16,7 @@ export def --env properties []: nothing -> nothing {
     Field3Value: (($serial + $level * 10 + ($v.mic | into int) * 1000) | into string)
     OverrideVersion: $c.spec.version
     PySourcePath: $"($c.src)/", Py_OutDir: $"($c.build)/out", Py_IntDir: $"($c.build)/obj"
-    IncludeSSL: "false", IncludeTkinter: "false", IncludeTests: "false", IncludeCTypes: "false", IncludeUwp: "false"
+    IncludeSSL: "false", IncludeTkinter: "false", IncludeTests: "false", IncludeUwp: "false"
   }
   # sqlite3.vcxproj reads these out of sqlite3Dir with a Regex property function
   let sq = ($c.spec.vcxproj.properties.sqlite3Dir | parse -r '(?<v>(?<a>\d+)\.(?<b>\d+)\.(?<c>\d+)\.(?<d>\d+))/?$' | first)
@@ -62,6 +62,9 @@ export def windows-layout []: nothing -> nothing {
   rm -rf $"($c.out)/Lib/test" ...(files --dirs $"($c.out)/Lib/**/__pycache__")
   mkdir $"($c.out)/include"
   x cp -r ...(files --any $"($c.src)/Include/*") $"($c.src)/PC/pyconfig.h" $"($c.out)/include/"
+  # _ctypes.pyd imports libffi-8.dll, which Python looks for beside the extension module, not on
+  # PATH (LOAD_LIBRARY_SEARCH_DEFAULT_DIRS): in DLLs, as python.org's installer has it
+  for d in (files $"(dep-root libffi '_ctypes.pyd imports its DLL')/bin/*.dll") { cp $d $"($c.out)/DLLs/" }
 }
 
 # build-details.json (PEP 739) records the paths of the python that ran the generator, under
