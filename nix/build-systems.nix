@@ -158,7 +158,11 @@ builtins.mapAttrs
       # `cargo.tool = buildPkgs.rust-bootstrap` for what must exist before llvm and rust are
       # built (formatelf, git). Cross: std for the target is its own package, <tool>-std
       tool = buildPkgs.rust;
-      tools = spec: lib.on platform.cross [ pkgs."${spec.cargo.tool.pname}-std" ];
+      tools =
+        spec:
+        lib.on platform.cross [ pkgs."${spec.cargo.tool.pname}-std" ]
+        # `cargo.dyndrv`: what writes the per-crate derivations (nix/package.nix `units`)
+        ++ lib.on (spec.cargo.dyndrv or false) [ buildPkgs.cargo-dyndrv ];
       deps = fetch.cargoVendor;
     };
     cabal = {
