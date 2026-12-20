@@ -4,8 +4,8 @@ purl = "pkg:generic/tzdb?url=https://data.iana.org/time-zones/releases/"
 [[source]]
 key = "default"
 url = "https://data.iana.org/time-zones/releases/tzdb-{version}.tar.lz"
-hash = "sha256-TjXA+l6ZZva71ZabS5c3V0Pk6UvD2R0/lSGMa8idJJM="
+hash = "sha256-wc/QSQKovWnHiupnunD5ep5gFyVTR+DJDYYrRtYzc3E="
 
 [pin]
-version = "2026d"
-date = "2026-09-16"
+version = "2026f"
+date = "2026-10-28"
