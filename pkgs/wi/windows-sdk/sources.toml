@@ -1,14 +1,12 @@
-# The Visual Studio release manifest (what https://aka.ms/vs/17/release/channel names): it pins
-# every payload by sha256. Unfree: https://visualstudio.microsoft.com/license-terms/
 [upstream]
 purl = "pkg:visualstudio/17"
 
 [[source]]
 key = "default"
 url = "https://download.visualstudio.microsoft.com/download/pr/{pr}/VisualStudio.vsman"
-hash = "sha256-tg76yHaOMbSwu3TTEqP9MUXem+9/eUwFDUmNB55UDhE="
+hash = "sha256-vXj2x8ue3B6SR+8HGkLEf7Cl/lxWNqEYdEyDiNgB2uE="
 unpack = false
 
 [pin]
-version = "17.14.37628.2"
-pr = "f8d58e41-102a-4347-a567-60d7235da3b5/469b3396a3493df91870ce13c52015a92283a2d1c6fd12e5f7e55669be8050ca"
+version = "17.14.38010.16"
+pr = "818333a1-5ddd-4c7f-90ab-8c5c9d9fe944/f026598c793676fad0c8dfd413108f108123689687c6f04063d6d8119c11bcb4"
