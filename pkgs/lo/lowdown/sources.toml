@@ -4,9 +4,9 @@ purl = "pkg:github/kristapsdz/lowdown"
 [[source]]
 key = "default"
 url = "https://github.com/kristapsdz/lowdown/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-myVdHTR+XPaB5WCoJhH34WuWtW9oJykykj2dW8p1RG8="
+hash = "sha256-5jXx1pG7kmt1BDY94AQswZ6q3D3n9WL8xl6/YP6efuI="
 
 [pin]
-version = "3.1.1"
-date = "2026-07-19"
-tag = "VERSION_3_1_1"
+version = "3.2.1"
+date = "2026-09-20"
+tag = "VERSION_3_2_1"
