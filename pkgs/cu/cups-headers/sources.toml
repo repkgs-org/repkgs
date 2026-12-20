@@ -5,9 +5,9 @@ allow = "==2.4.*"
 [[source]]
 key = "default"
 url = "https://github.com/OpenPrinting/cups/releases/download/v{version}/cups-{version}-source.tar.gz"
-hash = "sha256-GSIuLeKmz3xEC3RTNaiAWQSFBF61kPxUx/Rqo1SUT+E="
+hash = "sha256-frcmKk7gsTZXMu+E850w1/Cm0vf9rhHFDuw/RP1J9ac="
 
 [pin]
-version = "2.4.19"
-tag = "v2.4.19"
-date = "2026-04-27"
+version = "2.4.21"
+date = "2026-12-08"
+tag = "v2.4.21"
