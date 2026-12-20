@@ -4,7 +4,7 @@ purl = 'pkg:generic/freetype?url=https://download.savannah.gnu.org/releases/free
 [[source]]
 key = "default"
 url = "https://download.savannah.gnu.org/releases/freetype/freetype-{version}.tar.xz"
-hash = "sha256-AQKiXuGitV2OM650gwybyrApUi3s+D+EX4faoxPAQDg="
+hash = "sha256-Oxgh1o73v/IQhqQdaEs883skiOrlp3RXw3HiOD7QseM="
 
 [pin]
-version = "2.14.3"
+version = "2.15.0"
