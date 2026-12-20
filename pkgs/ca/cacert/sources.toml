@@ -4,7 +4,8 @@ purl = "pkg:github/certifi/python-certifi"
 [[source]]
 key = "default"
 url = "https://github.com/certifi/python-certifi/archive/refs/tags/{version}.tar.gz"
-hash = "sha256-euVWKJiFsx7F8YRMgRrrHswBmDBmrV/guiuvqtSUnSs="
+hash = "sha256-0wu2HR9JgE4TONyzLT0d/+Kt1CSeFFTNyOboZhhcJJU="
 
 [pin]
-version = "2026.07.22"
+version = "2026.11.20"
+tag = "2026.11.20"
