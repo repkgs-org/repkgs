@@ -4,13 +4,14 @@ purl = "pkg:github/oven-sh/bun"
 [[source]]
 key = "x86_64-linux"
 url = "https://github.com/oven-sh/bun/releases/download/bun-v{version}/bun-linux-x64.zip"
-hash = "sha256-Nq85/hrOkT7M4VJ9Uc7Kr9e+uNx8unD4d30RzaQlYxc="
+hash = "sha256-mivfclyCSrE+PKkyT91F/kWh281nPL+nN0GKbSWp4OA="
 
 [[source]]
 key = "aarch64-linux"
 url = "https://github.com/oven-sh/bun/releases/download/bun-v{version}/bun-linux-aarch64.zip"
-hash = "sha256-E9EOo0ihjqTrVS7RffpXUBeqdkvRoYnXAmscz1BmNwo="
+hash = "sha256-Sv1Ci38OosWiQzwDn3X3FKYlSOKJbnutOUKTibjtxak="
 
 [pin]
-version = "1.4.2"
-tag = "bun-v1.4.2"
+version = "1.5.0"
+date = "2026-12-18"
+tag = "bun-v1.5.0"
