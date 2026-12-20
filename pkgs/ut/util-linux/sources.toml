@@ -4,7 +4,7 @@ purl = 'pkg:generic/util-linux?url=https://github.com/util-linux/util-linux/tags
 [[source]]
 key = "default"
 url = "https://www.kernel.org/pub/linux/utils/util-linux/v{major}.{minor}/util-linux-{version}.tar.xz"
-hash = "sha256-CG6jB8tsF58N+bhVMzN/ccKqjbLc9NlhhW2EF/uEv9c="
+hash = "sha256-Tgr2PEvnQC1oKaSVCXnqhSk1w2r0csdLkFkoCcBFJ6s="
 
 [pin]
-version = "2.42.3"
+version = "2.42.4"
