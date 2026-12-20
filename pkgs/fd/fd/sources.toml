@@ -4,9 +4,10 @@ purl = "pkg:github/sharkdp/fd"
 [[source]]
 key = "default"
 url = "https://github.com/sharkdp/fd/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-X3yrZUBieMO5bauUu2mskfvicLRdQcjbXouFTpz+0eQ="
+hash = "sha256-ItdMZ7tsXgaf4ggFIH4CViMcKQMBymOi5cJN+HJAW5k="
 
 [pin]
-version = "10.5.0"
-tag = "v10.5.0"
+version = "10.5.2"
+date = "2026-11-07"
+tag = "v10.5.2"
 sys = ["jemalloc"]
