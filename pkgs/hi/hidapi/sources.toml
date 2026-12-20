@@ -4,9 +4,9 @@ purl = "pkg:github/libusb/hidapi"
 [[source]]
 key = "default"
 url = "https://github.com/libusb/hidapi/archive/refs/tags/hidapi-{version}.tar.gz"
-hash = "sha256-o6IZRG42kTa7EQib9eaV1HGyjaGgeCabk+8fyQTm/0s="
+hash = "sha256-CR9aeSszuBOdLJAKLCksOcLhBjeqP8lqoamUOsak7dU="
 
 [pin]
-version = "0.15.0"
-date = "2025-05-18"
-tag = "hidapi-0.15.0"
+version = "0.16.0"
+date = "2026-11-15"
+tag = "hidapi-0.16.0"
