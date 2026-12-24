@@ -189,6 +189,40 @@ $ uptrack lock fzf       # refresh locks/go.toml from its go.sum
 
 More in [docs/uptrack.md](docs/uptrack.md).
 
+## Pull requests
+
+The title is `<scope>: <what>`: lower case, no period, 72 characters at most. With one commit it
+is the commit subject. `<scope>` is a package name or a part of the tree (`builder`, `uptrack`,
+`treefmt`, `lints`, `seed`, `nix`).
+
+| Type          | Title                                | Example                              |
+| ------------- | ------------------------------------ | ------------------------------------ |
+| Update        | `<name>: <old> -> <new>`             | `fd: 10.5.0 -> 10.5.2`               |
+| New package   | `<name>: new package at <version>`   | `hyperfine: new package at 1.20.0`   |
+| Fix or change | `<scope>: <effect>`                  | `sqlite: pass -soname only on linux` |
+| Batch         | `updates: <group>, <count> packages` | `updates: core, 15 packages`         |
+
+The description has the parts of [.github/pull_request_template.md](.github/pull_request_template.md),
+in that order:
+
+- **Summary**: one or two sentences, what changes and why.
+- **Impact**: how many derivations of `nix/checks.nix` change, which platforms, and the risk.
+- **Tested**: what was built and run, and what was not. "Not built" is a correct answer, a
+  missing line is not.
+- **Notes**: optional.
+
+The rebuild count is the number of derivations that differ from `main`:
+
+```console
+$ nix-instantiate nix/checks.nix | sort > new
+$ git stash; nix-instantiate nix/checks.nix | sort > old; git stash pop
+$ comm -23 new old | wc -l
+```
+
+An update that changes most of the set goes into a batch with the others of its kind: one pull
+request, one commit and one table row for each package. Each of them alone would rebuild
+everything again.
+
 ## Repository layout
 
 ```
