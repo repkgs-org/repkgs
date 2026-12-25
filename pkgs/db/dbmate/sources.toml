@@ -4,12 +4,12 @@ purl = "pkg:github/amacneil/dbmate"
 [[source]]
 key = "default"
 url = "https://github.com/amacneil/dbmate/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-DOgDIBV0EJLpijvbHT4GF7vZRkyGmWCHtEPDcVozeSc="
+hash = "sha256-NYeT63SC7r2+vUlUx5WnDjnXyA7wCzPMLmJqqthSuBw="
 
 [pin]
-version = "2.35.1"
-tag = "v2.35.1"
-date = "2026-08-26"
+version = "2.39.0"
+date = "2026-12-09"
+tag = "v2.39.0"
 sys = ["sqlite"]
 
 [locks]

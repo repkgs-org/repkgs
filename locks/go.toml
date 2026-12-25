@@ -1,5 +1,6 @@
 [go]
 "cel.dev/expr@v0.25.1" = { mod = "sha256-Z0UnUNV+zK4mM7F05mRotyYy7edErdtN4sCybd04qOE=", zip = "sha256-EmUr6iRhqikATSMFLToIy1kRqwplJGnvXabvs3wS7oc=" }
+"cel.dev/expr@v0.25.2" = { mod = "sha256-Z0UnUNV+zK4mM7F05mRotyYy7edErdtN4sCybd04qOE=", zip = "sha256-w55wsFYSQUFBO6jIDPyopfa+zQyHCkxIeIzRXWJduXU=" }
 "cloud.google.com/go/aiplatform@v1.22.0" = { mod = "sha256-Nj2LN5aYqHG7ozWHwFAV59xKp0aV4kG38I9uYcLWl40=" }
 "cloud.google.com/go/aiplatform@v1.24.0" = { mod = "sha256-mPFAp6OYq0VAQR4RXdb/Pg0OcFdpnvsm+0C0ZexRbpA=" }
 "cloud.google.com/go/analytics@v0.11.0" = { mod = "sha256-CY5Qd1vnNY1d4CKlNCWaamPkchTEsDpZYUQsVwvmD/o=" }
@@ -186,8 +187,11 @@
 "github.com/BurntSushi/toml@v0.3.1" = { mod = "sha256-KAIbQYClnDmTYHqVsY4jDdC8a+pSQv/o6ou/tPT3tNc=" }
 "github.com/BurntSushi/xgb@v0.0.0-20160522181843-27f122750802" = { mod = "sha256-luveICsJL29NHzkwvAfPGKVpmZjd6lG5T+hYETspqNg=" }
 "github.com/ClickHouse/ch-go@v0.71.0" = { mod = "sha256-UBMOLtHVJkbBpFcKNKIMAcrZDkY0Z2ckOUGBJ+0wxJU=", zip = "sha256-tXF+pPnzYN+sGWN73mgQcqLHDFonnw+fhIQGzdbFlJs=" }
+"github.com/ClickHouse/ch-go@v0.74.0" = { mod = "sha256-xJ1mJX5gI2TIZ9HR29aE2+tQlriJr07mBjG1fgczoIo=", zip = "sha256-8A+54/JpqcLO5ijMilUAlUaMTMtERphu0dqfYMp30EA=" }
 "github.com/ClickHouse/clickhouse-go/v2@v2.45.0" = { mod = "sha256-Erf1k4InxuU1W4mK5BzMwRUJcF4Ph+GxmW4te0++mRQ=", zip = "sha256-o7E0T5uh8cbEiQbg0HqEsNQ83XPT4G3Hsiay9lfH05Q=" }
+"github.com/ClickHouse/clickhouse-go/v2@v2.49.0" = { mod = "sha256-tdFH1Izdm+rwlLtLILSD2LAPNyGuv/wt0B5oFmj9QlU=", zip = "sha256-2lnFo4grB24SpeY2XhdCgwSIsSIieD/g1ZRkqXIuMnc=" }
 "github.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp@v1.32.0" = { mod = "sha256-wRzgwGT+INyH3JwQYpPe5MhVA7CarlWgd2ys6hqjyYQ=", zip = "sha256-lFzPFHRCjuep/AtXx55Hy5OJEnzhA3eObSjIddJ0A+Q=" }
+"github.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp@v1.33.0" = { mod = "sha256-rUrpPifjURUkktZmC7KiWCJ3OXneVk+2o/AavdWZAuI=", zip = "sha256-rObWKyAeGJTh7/6kpbITpcltmUX/Zliwwe4eE7JRy8s=" }
 "github.com/GoogleCloudPlatform/opentelemetry-operations-go/exporter/metric@v0.55.0" = { mod = "sha256-F7F9YsLox9LakoYVPAwvdd6NTj2Nt016W/ZM7KerdmQ=", zip = "sha256-92yh+nJmVJSKCsEDW94wLDcLB4MMXBVJ9m0vEciojuk=" }
 "github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapping@v0.55.0" = { mod = "sha256-uCXNtqSTpkQyanKE7FgbjcCuh0QLeypocA6dNSXifxM=", zip = "sha256-1/X33WX1EZQdsN13w3cB7iyrNUD5aJY5kZT3hvUxfl4=" }
 "github.com/Masterminds/semver/v3@v3.5.0" = { mod = "sha256-dGKkjNkJWNb8efZ0q7fsifpHehz08pKZTstyoEPFfQM=", zip = "sha256-LNqRaCHu2w4desRdgLbLeDILA18Pdycv8Y0IK3zZBxM=" }
@@ -195,6 +199,7 @@
 "github.com/OneOfOne/xxhash@v1.2.2" = { mod = "sha256-l7ZeMrMlElrr6MN8KHCeMIxaHGZOGnfd98SxsLltdzs=" }
 "github.com/RaveNoX/go-jsoncommentstrip@v1.0.0" = { mod = "sha256-K2mCryiFE6dLHpiAQtrT9KEtfst69zIECNiW6YXOcTY=" }
 "github.com/andybalholm/brotli@v1.2.1" = { mod = "sha256-mDbtcFnmtr6dQuZmyGbe6oZG1YFSFvz2IWlmB0dEyx8=", zip = "sha256-g9Vw7H8Yner4c3a6TzbS6YGg3E9wa/TYTPEcxO+xqFc=" }
+"github.com/andybalholm/brotli@v1.2.8" = { mod = "sha256-mDbtcFnmtr6dQuZmyGbe6oZG1YFSFvz2IWlmB0dEyx8=", zip = "sha256-kVjepFF6KpDJAjYou1QfhY2R/dPQhpwLAU7381pyWQQ=" }
 "github.com/andybalholm/cascadia@v1.3.4" = { mod = "sha256-dOeUvIG999zFftkDmitRw/uixJZxOdI6SVAS/dMDlkA=", zip = "sha256-ucMjFG8pTzIAmpXt1o01E5EYWKoY3d6QPM/yOUq+kKQ=" }
 "github.com/andybalholm/cascadia@v1.3.5" = { mod = "sha256-dOeUvIG999zFftkDmitRw/uixJZxOdI6SVAS/dMDlkA=", zip = "sha256-VIt1/d19H0kQpolRinpJ99ITMNDXUucleVnLFt6j5as=" }
 "github.com/antihax/optional@v1.0.0" = { mod = "sha256-0sIhN/ViECf4dLEiVGzxWHIp34YY+WFbqf5OYw4oC+s=" }
@@ -275,6 +280,7 @@
 "github.com/extism/go-sdk@v1.7.1" = { mod = "sha256-4VJNaJstX+aV5sr4pYv08zuPgv5vW5+2+5Gqh7BBJls=", zip = "sha256-OmioGHne0JKuTKEzzsiwUFVKYyFfQ3hYiKOM+yKg9uk=" }
 "github.com/fatih/structs@v1.1.0" = { mod = "sha256-wgPzwY7oavBdsGkYVZac/u0U9aOMQkwLV/vIlConfCg=", zip = "sha256-o2HsyVrRIADGbuFD0msqoKTl3jsEX9XRilJWRiKlkUg=" }
 "github.com/felixge/httpsnoop@v1.0.4" = { mod = "sha256-PQptOXt3Xkk4jrdeeQNpEFjXqMt85PEWN6h284cRW7k=", zip = "sha256-dapHExEmXphg3w5SNAC0ZQ7QwaMyYnhqQh8HImeS5JQ=" }
+"github.com/felixge/httpsnoop@v1.1.0" = { mod = "sha256-5sjgREGMgJzup6y8ACwpe9Qz6mNeCsnk/CAZyb+JW24=", zip = "sha256-40BaNhhD+OafZOQbUjUSklzVD9XqEIt5ElNJIsMbAOc=" }
 "github.com/frankban/quicktest@v1.14.6" = { mod = "sha256-aLKthKInPSO6xKV0F3Wj+llKB9KnH4DoR6fWPFOlvZ8=", zip = "sha256-jHN3AjUjeAsqZQjzwGvTu+/T3aBkUzrW/2ckmGI0mI0=" }
 "github.com/fsnotify/fsnotify@v1.10.1" = { mod = "sha256-f2YUFkmpSEI7qI1ki/RLERvfcvVWzVXQHeqKUPy+KH8=", zip = "sha256-ssajNODVGNouBGBmvdnaNMsmutbfnxdwGALT3lIqsBY=" }
 "github.com/fsnotify/fsnotify@v1.4.7" = { mod = "sha256-6i0Kag6E9dOdDAVxGlXa+x1WqXShqRh/sk6GVxlsVFQ=" }
@@ -504,6 +510,7 @@
 "github.com/paulmach/orb@v0.13.0" = { mod = "sha256-1rWcVn3+mJrxNYeKmemNexNPoZCxE+Bnh/VmY8ldnNI=", zip = "sha256-YOUJ6q+rSH6ZTH2v45SEgyVIiakCSY2AyJCMGcqFusU=" }
 "github.com/pelletier/go-toml/v2@v2.4.3" = { mod = "sha256-crLd0gWDA50RClAUfGP9HkGaXErMG6jyiIHx30SGq64=", zip = "sha256-vA3hbUlC34UDvhO94ER+C3zhaU87sbhA9IXOg5+JdM8=" }
 "github.com/pierrec/lz4/v4@v4.1.26" = { mod = "sha256-0yMpUF1a8ERJ/muiJ6l9Fw4MmKmcEjv3kIrE/0SuD0s=", zip = "sha256-z2f5nY1O2Ed1pR3jFntwkH5UNt0vUB833v+sRsClGuE=" }
+"github.com/pierrec/lz4/v4@v4.1.27" = { mod = "sha256-0yMpUF1a8ERJ/muiJ6l9Fw4MmKmcEjv3kIrE/0SuD0s=", zip = "sha256-cCrSBv/uyNOsi8HOfi0LIB+8doPIq4dYIQFyxU8DNT8=" }
 "github.com/pkg/diff@v0.0.0-20210226163009-20ebb0f2a09e" = { mod = "sha256-XVuUVOLQIK8MdgNWjoaQS5m+/E1dZ8OoUF9hIVib0R8=" }
 "github.com/pkg/errors@v0.9.1" = { mod = "sha256-3yjGqCPxgddheWlxd8DFlDxv+zjzwQstxTvjYO59RYk=", zip = "sha256-1MNri80GFikKORMhXg9TuTG9bgBnBZbylg3xtEryvQc=" }
 "github.com/planetscale/vtprotobuf@v0.6.1-0.20240319094008-0393e58bdf10" = { mod = "sha256-6UuxgfPveN7BZgnTwtJ2x1xWaGlL3Je3K6wiyEUo3rs=", zip = "sha256-b9usU8as5Y1zK+jsKcGq6ShjnrEpYMxMUqn3olOVygU=" }
@@ -613,13 +620,21 @@
 "go.opencensus.io@v0.23.0" = { mod = "sha256-T3K2YKaHwoHX9+kVxtcPTmAfW2rlprB0vCyYGX6w0Co=" }
 "go.opentelemetry.io/auto/sdk@v1.2.1" = { mod = "sha256-bE0t8BTVn9ZVWJf9Tlu8Axbo30xzf7/d5c0Rn97+7qk=", zip = "sha256-oIoW/ApwQc24dfR6JgpWAAYyISyF9lowKgQ8djgMgzU=" }
 "go.opentelemetry.io/contrib/detectors/gcp@v1.43.0" = { mod = "sha256-livvHDks+ucwoJmyVzWhHEjjHiPW1oeFD9bhtkPyf54=", zip = "sha256-hc/iyln40Zv1I6JBIPukA1V//KDpk96CQ+nqLdIg1HM=" }
+"go.opentelemetry.io/contrib/detectors/gcp@v1.44.0" = { mod = "sha256-4qyZAARmMIy5sizQwXfKq9rzYzZuJCjV+zrFCurG1ao=", zip = "sha256-XQcSgsMK4ronOYQxVhXeNL9nAhbSraw3E3s0b1KsLLI=" }
 "go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc@v0.68.0" = { mod = "sha256-aOmgFzUBG2NSwapCeJFSruStocj7DRjr0wGIUDmIA70=", zip = "sha256-3cioBWj0007ZOOg3IpWz53Ra9ptX8DR1tEkxjQHX/ec=" }
 "go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp@v0.68.0" = { mod = "sha256-w4f/yBaabY2194YZPxBGMVQ/KG73Yta7wavgCd4oD8I=", zip = "sha256-hKX1Rr6/kevr5DGwTxMjDgvRiaDu/MZlL1I+TCmuEro=" }
+"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp@v0.69.0" = { mod = "sha256-zgEgUhIfKYP2Yx/UNWDAL4L0kRt5uKH3L7YiqUjG80E=", zip = "sha256-by4dMA/gnVXvE4hu+jOwbpvL1NXwTwAUsKKHFAKiiig=" }
+"go.opentelemetry.io/otel/log@v1.47.0" = { mod = "sha256-W1GE2DYcEGOU7/aryWf0kzch8ECGeioHxAZ4jKOR1yQ=", zip = "sha256-b5n/HneSQcd41ihy9lHqe6/OgCRrXPrDIaoTPxlq2BE=" }
 "go.opentelemetry.io/otel/metric@v1.43.0" = { mod = "sha256-0Y6Qk2lwCmBpJuuYVm/xvGVQz/aXsyy0VeU653lTIpE=", zip = "sha256-Pvta1wb6uBX0suj8icFlbsjSQD8H7dQGwXwjEN2KCKY=" }
+"go.opentelemetry.io/otel/metric@v1.47.0" = { mod = "sha256-lQUrJ4mPvFBEDj/fKmCoIgY7OW3fZfbBKvTow5edcoA=", zip = "sha256-z6Na0fVAEU05o4HPh3O6fSqrR/D6QgQNQJ6G3umrJ/Y=" }
 "go.opentelemetry.io/otel/sdk/metric@v1.43.0" = { mod = "sha256-cJwyAcLNOWiMLflfZAgS6cy/PvWL6MGZ/ptFo7J5EyI=", zip = "sha256-sCxd3tJZJdK+z46mnURvLreGpXarSn3YAU86+9hh/Ek=" }
+"go.opentelemetry.io/otel/sdk/metric@v1.44.0" = { mod = "sha256-X1LfXV95GTHedSwy+YeVzeYE7fEvZoyQALq9DiYCk4o=", zip = "sha256-hvow1GDvw27Y1eR/aA/7ivTFob2tlu3SGkCpWwlxpl4=" }
 "go.opentelemetry.io/otel/sdk@v1.43.0" = { mod = "sha256-7ZTKj2V0c+KtEwf528rkYOsAAyuawR5EsbVQfXifPJA=", zip = "sha256-z0ar61FqiKDrMxFxA+OfsxYfDbkc1IeoR0iq4Wk46PI=" }
+"go.opentelemetry.io/otel/sdk@v1.44.0" = { mod = "sha256-HtBdIf6rKzv5h7aHynND/ntpW8U7kyaopA0xym0aCEQ=", zip = "sha256-NlM4k7PyGnd/iWILrDNVfkLNLWCBdpefLRuv5xt1wv0=" }
 "go.opentelemetry.io/otel/trace@v1.43.0" = { mod = "sha256-4LQHqR8B/9KfNVtRbHkAuk/YQt4fJzOgTEfoJJbGSbk=", zip = "sha256-NP3HCnXpDWjjbKpZuegApd5SZhGDk+ruRIndCr48ti0=" }
+"go.opentelemetry.io/otel/trace@v1.47.0" = { mod = "sha256-yp2P/5/N6UsKg67RHdyHYyq0/MddLV+soBeMKGkz1s0=", zip = "sha256-3/+my4SJVLXTQTAHtlU60+UIqfyZKoGrS9kCbCNiKb4=" }
 "go.opentelemetry.io/otel@v1.43.0" = { mod = "sha256-hMnLKsfzmD9GW0M1rEqaA3stm08iU8u3SsRUjUBaAe0=", zip = "sha256-F30kx551aVDEMaqHwcYTu4B8x/5DUmC3LF9nWwFlGSE=" }
+"go.opentelemetry.io/otel@v1.47.0" = { mod = "sha256-EaLkne5xaJtmXikUjeGthw01qcXjnEkPYf+Y6ZiO1hY=", zip = "sha256-J1zhnBGz8mgwpLPYhOalnz5O9R5RnvP8O8vMXnH5s30=" }
 "go.opentelemetry.io/proto/otlp@v0.7.0" = { mod = "sha256-TRmnT/vVpzXXjXH7vjeM1+iXpQdloNIYpwHE6O1pRUo=" }
 "go.opentelemetry.io/proto/otlp@v1.10.0" = { mod = "sha256-8UBxP6E31PWsYYLfyfFZgztVxxXBWXOJ3VvRG1yaYiE=", zip = "sha256-GZJ4ND+aZpUwIyeGAThNvJ9CiWwuBYG/vWW9XwRKmmY=" }
 "go.opentelemetry.io/proto/otlp@v1.11.0" = { mod = "sha256-HGTFdYvBZyH47g8UBb5ozEZCUt4x8S66cruKcyKP5yA=", zip = "sha256-eQuY1HLnCVUR+n/t3QTh2FvYRCJuA7pIK9QQXvIhfgk=" }
@@ -640,6 +655,7 @@
 "golang.org/x/crypto@v0.52.0" = { mod = "sha256-khN8FoJxn9CPGhAv/88/RSddHDqrgVpeEQ1YxC/LDkk=", zip = "sha256-pNykT0Z6PYdFrvQRR8e8apDNz9qcQq4FhYiL8EbHlB4=" }
 "golang.org/x/crypto@v0.53.0" = { mod = "sha256-5kGfR2USqPXZDMufxx4i30hJ7/Ixbg+Tjcgs9PEbvl8=", zip = "sha256-kO+ZZ14Ws+UQWoDZMAf6r13picIfpaRzObUGLnIyDJ4=" }
 "golang.org/x/crypto@v0.57.0" = { mod = "sha256-k0OPyQzKFbGyU76d9kjKVPuAg4QAI5zClPeUyi8kJXU=", zip = "sha256-hWyRa5Lx/FtTmDwE9iSfYy9WxH68ADu838UDUA37WLg=" }
+"golang.org/x/crypto@v0.59.0" = { mod = "sha256-VrXH6SVNE3vDSHaqDZEPePsGIPcwK6o8onhGWgdMqU4=", zip = "sha256-tc/2RQE6OdazNI3OPFPrRS3nEwn5poMcWxKz+NbK8dI=" }
 "golang.org/x/exp@v0.0.0-20190121172915-509febef88a4" = { mod = "sha256-n/HQfKjAlFhFDrX0B2qgOQ71x9sMepQhUOiCWKeLU4M=" }
 "golang.org/x/exp@v0.0.0-20190306152737-a1d7652674e8" = { mod = "sha256-n/HQfKjAlFhFDrX0B2qgOQ71x9sMepQhUOiCWKeLU4M=" }
 "golang.org/x/exp@v0.0.0-20190510132918-efd6b22b2522" = { mod = "sha256-ek5Zmvq0IQ2nxD5mNEEfLjs0WPkJhpB201EKjkS6JHw=" }
@@ -1014,7 +1030,9 @@
 "google.golang.org/appengine@v1.6.6" = { mod = "sha256-R2/HdtKQbDK21vMGkd8JjNSnCtV5Z7OBj6pEQxnNkpQ=" }
 "google.golang.org/appengine@v1.6.7" = { mod = "sha256-R2/HdtKQbDK21vMGkd8JjNSnCtV5Z7OBj6pEQxnNkpQ=" }
 "google.golang.org/genproto/googleapis/api@v0.0.0-20260427160629-7cedc36a6bc4" = { mod = "sha256-bL3SuxIm97gxjyiSYUf8xPNTQzJYbtZ6l+gytTchlu0=", zip = "sha256-eq4LTTW2t/5/PJybNuFUMgmOHQepRUp8hqPoF8VaCTY=" }
+"google.golang.org/genproto/googleapis/api@v0.0.0-20260526163538-3dc84a4a5aaa" = { mod = "sha256-OLYtPZRQgtxl9oTTXJrj8mcKi2Lskg9t4NCdFtQmDes=", zip = "sha256-NY+nIpNEAcdiaVwpiTuw815ekFRfah1iCN8yB9Y8Ef0=" }
 "google.golang.org/genproto/googleapis/rpc@v0.0.0-20260427160629-7cedc36a6bc4" = { mod = "sha256-Z3Ebb5rd580tI7o1Er83Hdxihwmkt/9Zh5TmOGB+mYc=", zip = "sha256-BizNW4FgADXOx6kq1TVJWtS31Tjp8XAGfBOfcdn1Fz8=" }
+"google.golang.org/genproto/googleapis/rpc@v0.0.0-20260526163538-3dc84a4a5aaa" = { mod = "sha256-Z3Ebb5rd580tI7o1Er83Hdxihwmkt/9Zh5TmOGB+mYc=", zip = "sha256-VfkysQbW9PjLdq6GnkT11thACWX6RB7jUy0JyW1kqsE=" }
 "google.golang.org/genproto@v0.0.0-20180817151627-c66870c02cf8" = { mod = "sha256-Q3mmQxJmA1Oy2tsg/VXZloZ0u8K7zwnVDAq6gBEaZLI=" }
 "google.golang.org/genproto@v0.0.0-20190307195333-5fe7a883aa19" = { mod = "sha256-AjkaJYVovMUrB3Y6xGeBsUlSVfLtql8ovh5DLaAya0c=" }
 "google.golang.org/genproto@v0.0.0-20190418145605-e7d98fc518a7" = { mod = "sha256-AjkaJYVovMUrB3Y6xGeBsUlSVfLtql8ovh5DLaAya0c=" }
@@ -1152,6 +1170,7 @@
 "google.golang.org/grpc@v1.50.0" = { mod = "sha256-5Bz25kIRU7AxYQXG6DX6ou5E6vUqj1Q6D1brAPo47SY=" }
 "google.golang.org/grpc@v1.50.1" = { mod = "sha256-5Bz25kIRU7AxYQXG6DX6ou5E6vUqj1Q6D1brAPo47SY=" }
 "google.golang.org/grpc@v1.82.1" = { mod = "sha256-vaHSxUHhp39c8n/25eW9Vteect8Hvdm0f+UKv0i/HYA=", zip = "sha256-UF1bQqo6Y4jBaPawLXPFjRSRSwFJ/vF4lCaw5oj0bzo=" }
+"google.golang.org/grpc@v1.83.2" = { mod = "sha256-YPXABBgefAP+hBMYdkGNFXvn606+o8WY/F43uBZDZ4A=", zip = "sha256-hCkpBaaU4Xhi0Vq8Ejpvf376nh46d+gBIJgv+VsmBeo=" }
 "google.golang.org/protobuf@v0.0.0-20200109180630-ec00e32a8dfd" = { mod = "sha256-ojmQ77Z+4QuxbR0ZNhCc76TkJirj2o0HSO+2kWFNu3g=" }
 "google.golang.org/protobuf@v0.0.0-20200221191635-4d8936d0db64" = { mod = "sha256-ptlQ3Sp+uC5Rz0WdP2H2FLCdcwrbnoCU1b+WsEPzgXQ=" }
 "google.golang.org/protobuf@v0.0.0-20200228230310-ab0ca4ff8a60" = { mod = "sha256-O4CNGZR/sp5Nsk7Vy4iUGvwZJ/U42ArW+ICuRmSl0BY=" }
