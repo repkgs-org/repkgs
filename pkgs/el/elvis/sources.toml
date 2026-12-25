@@ -4,9 +4,9 @@ purl = "pkg:github/inaka/elvis"
 [[source]]
 key = "default"
 url = "https://github.com/inaka/elvis/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-F4c1uFlO0YWCu4zxbEHIP98WGMFHMG7PtM5b9u5ffJY="
+hash = "sha256-2BUYtWjGFVb0yIPYKu47ayW5xGm6gqctqUp8cZUnW4w="
 
 [pin]
-version = "6.0.0"
-tag = "6.0.0"
-date = "2026-08-21"
+version = "6.0.1"
+date = "2026-12-16"
+tag = "6.0.1"
