@@ -4,9 +4,9 @@ purl = "pkg:github/nih-at/libzip"
 [[source]]
 key = "default"
 url = "https://libzip.org/download/libzip-{version}.tar.xz"
-hash = "sha256-+ekbD3PWAGhBJGIqqa9AnWcG7hToeFPRr6kkmxJHOaY="
+hash = "sha256-0C83mRCofwgtvb83UzhTnXt1Ud5TSMoVCv5O38GAKt0="
 
 [pin]
-version = "1.11.4"
-date = "2025-05-23"
-tag = "v1.11.4"
+version = "1.12.1"
+date = "2026-10-14"
+tag = "v1.12.1"
