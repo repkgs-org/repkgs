@@ -18,11 +18,12 @@ package {
   # 764: the glr2.cc skeleton reads an uninitialized lookahead, which -ftrivial-auto-var-init
   # turns into a trap. Fixed after 3.8.2
   autotools.makeFlags = [ "TESTSUITEFLAGS=-j$(NIX_BUILD_CORES) 1-763 765-776" ];
-  # the .yy.stamp rule touches into a directory only in-tree builds have
+  # the .yy.stamp rule and ylwrap write into directories only in-tree builds have. ylwrap runs
+  # only when make finds the shipped parsers out of date
   phases.before."autotools.test" = [
     {
       name = "example-dirs";
-      run = "mkdir examples/c++/glr";
+      run = "mkdir examples/c++/glr examples/c/calc examples/c/glr examples/c/mfcalc examples/c/pushcalc examples/c/rpcalc";
     }
   ];
 }
