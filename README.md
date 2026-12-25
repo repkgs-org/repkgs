@@ -211,6 +211,10 @@ in that order:
   missing line is not.
 - **Notes**: optional.
 
+nixbot checks the title and the description with the effect `pr-format` ([nix/effects.nix](nix/effects.nix),
+[tools/pr-format.nu](tools/pr-format.nu)) when the build of a pull request is green. To try a text
+before that: `nu tools/pr-format.nu '<title>' <file with the description>`.
+
 The rebuild count is the number of derivations that differ from `main`:
 
 ```console

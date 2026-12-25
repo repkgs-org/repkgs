@@ -2,15 +2,21 @@
 # default.nix and takes no inputs; nixpkgs is what treefmt and the seed build already use.
 {
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+  # only herculesCI/effects-lib.nix: as a flake it would lock its own inputs here
+  inputs.nixbot = {
+    url = "github:Mic92/nixbot";
+    flake = false;
+  };
 
   outputs =
-    { nixpkgs, ... }:
+    { nixpkgs, nixbot, ... }:
     let
       # aarch64-linux once its seed nar is uploaded (pkgs/se/seed/upload.nu)
       systems = [ "x86_64-linux" ];
       each = f: nixpkgs.lib.genAttrs systems f;
     in
     {
+      herculesCI = import ./nix/effects.nix { inherit nixpkgs nixbot; };
       packages = each (
         system:
         import ./default.nix { inherit system; }
