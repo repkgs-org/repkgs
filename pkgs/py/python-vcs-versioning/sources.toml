@@ -4,8 +4,8 @@ purl = "pkg:pypi/vcs-versioning"
 [[source]]
 key = "default"
 url = "https://files.pythonhosted.org/packages/source/v/vcs-versioning/vcs_versioning-{version}.tar.gz"
-hash = "sha256-0XTizJgsP+/w05C7gc9V14Jq8N4M1QhYMbKHXwA23NY="
+hash = "sha256-1ZG3Zd5Irs0JI6AGlbB0NW+6WDJ0Jmog6skaOT2rxMs="
 
 [pin]
-version = "2.4.1"
-date = "2026-09-16"
+version = "2.6.0"
+date = "2026-10-06"
