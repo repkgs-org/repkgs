@@ -4,10 +4,10 @@ purl = "pkg:github/copier-org/copier"
 [[source]]
 key = "default"
 url = "https://github.com/copier-org/copier/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-rgXR/zxcRk+oXPMi5t5hvmwHAH9n0w4a6gyfIlMdHfk="
+hash = "sha256-IS3y0hqTdoyk+ANl/5wLfB/jmxUub6cDuPpBppskXuw="
 
 [pin]
-version = "9.18.2"
-tag = "v9.18.2"
-date = "2026-09-07"
+version = "9.19.1"
+date = "2026-10-13"
+tag = "v9.19.1"
 sys = ["libyaml"]
