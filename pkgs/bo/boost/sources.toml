@@ -4,9 +4,9 @@ purl = "pkg:github/boostorg/boost"
 [[source]]
 key = "default"
 url = "https://github.com/boostorg/boost/releases/download/{tag}/boost-{version}-cmake.tar.xz"
-hash = "sha256-Dplx++3rh2UoZaVuvNYc6za12BF4rO9RCQq9l0WcBCw="
+hash = "sha256-/oN8g+btIp4u2R5qvm7QPheR9vOCfrkzi6diD2GA8Vg="
 
 [pin]
-version = "1.92.0"
-date = "2026-08-12"
-tag = "boost-1.92.0"
+version = "1.93.0"
+date = "2026-12-11"
+tag = "boost-1.93.0"

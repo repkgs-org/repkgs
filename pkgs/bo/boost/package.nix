@@ -14,7 +14,6 @@ package {
   };
   patches = [
     ./upstream-redis-cmath.patch
-    ./upstream-cobalt-mingw-libs.patch # 66b967a: -lmswsock -lbcrypt on mingw
   ];
   dependencies = [
     pkgs.zlib
