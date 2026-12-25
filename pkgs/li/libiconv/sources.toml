@@ -4,8 +4,8 @@ purl = "pkg:gnu/libiconv"
 [[source]]
 key = "default"
 url = "https://ftpmirror.gnu.org/libiconv/libiconv-{version}.tar.gz"
-hash = "sha256-8LQi9LEIysWa4iIj7LXdWJtmR6UtTt7vvkhXaaa1cRg="
+hash = "sha256-vOCvl+ebvLBYom2AzdGkAxxJtwohceIEnI8LQw3CzLQ="
 
 [pin]
-version = "1.19"
-date = "2026-03-07"
+version = "1.19.1"
+date = "2026-10-31"
