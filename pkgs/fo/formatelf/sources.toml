@@ -4,9 +4,9 @@ purl = "pkg:github/Mic92/formatelf"
 [[source]]
 key = "default"
 url = "https://github.com/Mic92/formatelf/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-xGXYZmvFBTZiUxtBKKbyqPI8reliajVHOgKT+U9ru0Y="
+hash = "sha256-9Hc3jh0dFlm5GeqgFNGl09/KdekUeQKINVsJxh9N8cc="
 
 [pin]
-version = "0.2.1"
-tag = "v0.2.1"
-date = "2026-09-09"
+version = "0.2.3"
+date = "2026-12-19"
+tag = "v0.2.3"
