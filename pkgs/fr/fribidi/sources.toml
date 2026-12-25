@@ -4,8 +4,9 @@ purl = "pkg:github/fribidi/fribidi"
 [[source]]
 key = "default"
 url = "https://github.com/fribidi/fribidi/releases/download/{tag}/fribidi-{version}.tar.xz"
-hash = "sha256-Hy/GIteZQdGmMLyL5kj+eOHok2xEVko3tSB+uYocjY4="
+hash = "sha256-PsyNWwJGy4hcj6Ozu9pT/jsSIWlmW9TdbZjz1k1RsWA="
 
 [pin]
-version = "1.0.16"
-tag = "v1.0.16"
+version = "1.0.18"
+date = "2026-10-29"
+tag = "v1.0.18"
