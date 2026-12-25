@@ -4,8 +4,8 @@ purl = "pkg:pypi/setuptools-scm"
 [[source]]
 key = "default"
 url = "https://files.pythonhosted.org/packages/source/s/setuptools-scm/setuptools_scm-{version}.tar.gz"
-hash = "sha256-GJ7c7sWsZR3ubSp4tdI1YPDLrn8xrrGLB/J5XJVEv6A="
+hash = "sha256-ltNbJCpUTqJZ7hTDOKSxugXRYdrdNQd3t1AtRTsWckw="
 
 [pin]
-version = "10.2.3"
-date = "2026-09-03"
+version = "10.3.4"
+date = "2026-09-23"
