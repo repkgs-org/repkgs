@@ -4,9 +4,9 @@ purl = "pkg:github/honojs/create-hono"
 [[source]]
 key = "default"
 url = "https://github.com/honojs/create-hono/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-x5kY1lpzmiRxHIkRdQotYE4jDM5+bOqmuWAVacajz74="
+hash = "sha256-OG5hWRnuV4JDf5y0POiOUFuFJI6plnqWkj+71EwgRZI="
 
 [pin]
-version = "0.19.5"
-tag = "v0.19.5"
-date = "2026-08-30"
+version = "0.20.0"
+date = "2026-12-08"
+tag = "v0.20.0"
