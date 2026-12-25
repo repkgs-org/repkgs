@@ -4,9 +4,9 @@ purl = "pkg:github/microsoft/mimalloc"
 [[source]]
 key = "default"
 url = "https://github.com/microsoft/mimalloc/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-GmLMWdUR2/VXJY7A8dZtwoV9FJIx0sxj8KWI4kG8IrU="
+hash = "sha256-/R9tNeeCFZPK5MXVKDrimT9wNNa92vUHQM67EHBbOAE="
 
 [pin]
-version = "3.5.3"
-date = "2026-09-17"
-tag = "v3.5.3"
+version = "3.7.2"
+date = "2026-12-01"
+tag = "v3.7.2"
