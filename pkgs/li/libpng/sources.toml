@@ -4,7 +4,8 @@ purl = "pkg:github/pnggroup/libpng"
 [[source]]
 key = "default"
 url = "https://downloads.sourceforge.net/libpng/libpng-{version}.tar.xz"
-hash = "sha256-JSdzPsfRBjnk8DB/fkOCkaiUJ9/neQ2myIK5xnQuSsM="
+hash = "sha256-3+wFnGvQxPbK5DepBu0EWqnjEy1UBOUtEsq6+jphHKk="
 
 [pin]
-version = "1.6.58"
+version = "1.6.59"
+tag = "v1.6.59"
