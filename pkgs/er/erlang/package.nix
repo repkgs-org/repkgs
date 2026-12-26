@@ -27,6 +27,7 @@ package {
   patches = [
     ./upstream-cstdlib.patch
     ./erl-dirname.patch
+    ./nix-ssl-cert-file.patch
   ];
   buildDependencies = [ buildPkgs.perl ] ++ on platform.cross [ buildPkgs.erlang ];
   dependencies = [
