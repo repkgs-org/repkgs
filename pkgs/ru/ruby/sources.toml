@@ -4,9 +4,9 @@ purl = "pkg:github/ruby/ruby"
 [[source]]
 key = "default"
 url = "https://cache.ruby-lang.org/pub/ruby/{major}.{minor}/ruby-{version}.tar.xz"
-hash = "sha256-2iG4H3UV+BZvqXtz73tDYjNgWRs1+UmB5bGf6ftHjTI="
+hash = "sha256-kF7XvFc/Gdp4m+DK39Cujd7F7mpLakQS6f+dHIsSr1s="
 
 [pin]
-version = "4.0.7"
-date = "2026-09-15"
-tag = "v4.0.7"
+version = "4.0.10"
+date = "2026-11-18"
+tag = "v4.0.10"
