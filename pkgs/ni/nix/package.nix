@@ -47,7 +47,6 @@ package {
     buildPkgs.flex
   ];
   patches = [
-    ./upstream-clang23-nodiscard.patch
     ./relocatable.patch
   ];
   tests.run = false;
