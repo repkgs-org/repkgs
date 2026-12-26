@@ -1,0 +1,13 @@
+# Modern bc by Gavin Howard - no dependencies on ed/readline
+[upstream]
+purl = "pkg:github/gavinhoward/bc"
+
+[[source]]
+key = "default"
+url = "https://github.com/gavinhoward/bc/releases/download/{version}/bc-{version}.tar.xz"
+hash = "sha256-P3/5KidbcQow+UwKIAKFyWCe5LqLwE4vNRjwSAcpoxo="
+
+[pin]
+version = "7.0.3"
+date = "2024-09-24"
+tag = "7.0.3"
