@@ -4,9 +4,9 @@ purl = "pkg:github/erlang/rebar3"
 [[source]]
 key = "default"
 url = "https://github.com/erlang/rebar3/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-+va3wHlAfVtl3aK6+DVkN/EgpiMxwAGUyNywaWiKTJQ="
+hash = "sha256-YQ1bkwddWuCbIJf8AAOpv44X431UgMtxzQQL6N71x9o="
 
 [pin]
-version = "3.27.0"
-tag = "3.27.0"
-date = "2026-02-27"
+version = "3.28.1"
+date = "2026-12-07"
+tag = "3.28.1"
