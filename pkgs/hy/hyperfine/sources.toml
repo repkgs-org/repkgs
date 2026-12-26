@@ -4,9 +4,9 @@ purl = "pkg:github/sharkdp/hyperfine"
 [[source]]
 key = "default"
 url = "https://github.com/sharkdp/hyperfine/archive/refs/tags/v{version}.tar.gz"
-hash = "sha256-Ee889Fx2Mi2005SrlcKc7TwG8ZIpTqisfLebXYadvSg="
+hash = "sha256-VCan4dLZAG3bOPlZfh2ydmrQHR9K/74zbOyOXRZGMUA="
 
 [pin]
-version = "1.20.0"
-date = "2025-11-18"
-tag = "v1.20.0"
+version = "2.0.0"
+date = "2026-10-07"
+tag = "v2.0.0"
