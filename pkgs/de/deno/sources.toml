@@ -4,14 +4,14 @@ purl = "pkg:github/denoland/deno"
 [[source]]
 key = "x86_64-linux"
 url = "https://github.com/denoland/deno/releases/download/v{version}/deno-x86_64-unknown-linux-gnu.zip"
-hash = "sha256-YZBLc+Nb4e+lr+UzGxirhKi3v1LDLf6TcQSAXr8jFNU="
+hash = "sha256-GWLnu4lcJVR3YMQ+NN28eHS9Nn58uGVTYNv+AV2/tMU="
 
 [[source]]
 key = "aarch64-linux"
 url = "https://github.com/denoland/deno/releases/download/v{version}/deno-aarch64-unknown-linux-gnu.zip"
-hash = "sha256-ss1IQO0WS01DEqaIknmI0szGryCmjGXbW2QoyT3Qi8w="
+hash = "sha256-w2j2MGdnLRXvN8PTe4l4zg67zok6KO1H/UU3ZZHWo2Q="
 
 [pin]
-version = "2.9.9"
-date = "2026-12-09"
-tag = "v2.9.9"
+version = "2.9.10"
+date = "2026-12-22"
+tag = "v2.9.10"
