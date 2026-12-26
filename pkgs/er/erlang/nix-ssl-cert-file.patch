@@ -1,0 +1,20 @@
+public_key:cacerts_get/0 reads only fixed host paths such as /etc/ssl/certs. A sandbox has none,
+and rebar3 3.28 no longer ships a bundle of its own. NIX_SSL_CERT_FILE overrides
+SSL_CERT_FILE, which overrides the host paths, the same order as the nixpkgs openssl patch.
+The public_key cacerts_path setting still wins over both.
+
+--- a/lib/public_key/src/pubkey_os_cacerts.erl
++++ b/lib/public_key/src/pubkey_os_cacerts.erl
+@@ -65,6 +65,12 @@
+ %% (Re)Load default os cacerts and cache result.
+ -spec load() ->  ok | {error, Reason::term()}.
+ load() ->
++    case os:getenv("NIX_SSL_CERT_FILE", os:getenv("SSL_CERT_FILE", "")) of
++        "" -> load_os();
++        File -> load([File])
++    end.
++
++load_os() ->
+     DefError = {error, no_cacerts_found},
+     case os:type() of
+         {unix, linux} ->
