@@ -5,9 +5,9 @@ allow = ">=24,<25"
 [[source]]
 key = "default"
 url = "https://nodejs.org/dist/v{version}/node-v{version}.tar.xz"
-hash = "sha256-vWwDbgnehE+oqrMZ7UUiTNHWD2EErajgWA0VY1gz9zI="
+hash = "sha256-isftELN2smiViwo2KYc6fK7h2bEzYaBgUM+MpfSVuJQ="
 
 [pin]
-version = "24.21.0"
-tag = "v24.21.0"
-date = "2026-09-08"
+version = "24.24.0"
+date = "2026-12-09"
+tag = "v24.24.0"
