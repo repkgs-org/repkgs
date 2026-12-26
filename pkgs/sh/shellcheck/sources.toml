@@ -7,7 +7,7 @@ hackage = "."
 [[source]]
 key = "default"
 url = "https://hackage.haskell.org/package/ShellCheck-{version}/ShellCheck-{version}.tar.gz"
-hash = "sha256-lHnIoNlmBleWeLzu4oVuSNtVcSEpU3C449JmE3IDQbM="
+hash = "sha256-UAiBe7YEEh+A5QWGvmJA1i27J+gzdFzVyOckopVsZgk="
 
 [pin]
-version = "0.11.0"
+version = "0.12.0"
