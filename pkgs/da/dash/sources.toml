@@ -4,7 +4,8 @@ purl = "pkg:generic/dash?url=http://gondor.apana.org.au/~herbert/dash/files/"
 [[source]]
 key = "default"
 url = "http://gondor.apana.org.au/~herbert/dash/files/dash-{version}.tar.gz"
-hash = "sha256-U4B0lurZzzWrLaFL4rFl0pqDbZPbeWF7mtPSPVYWWNc="
+hash = "sha256-Im0cryqP+l3CIGuXX8+HTGS9uUPxHz87j7frwIWNDqs="
 
 [pin]
-version = "0.5.13.5"
+version = "0.5.13.6"
+date = "2026-11-11"
