@@ -220,3 +220,29 @@ export def install []: nothing -> nothing {
     if $p.implib != null and ($p.implib | path exists) { mkdir $"($c.out)/lib"; ^cp $p.implib $"($c.out)/lib/" }
   }
 }
+
+# A phase for projects written on Windows, whose file system ignores case: each quoted #include
+# that names no file, next to the includer or from the source root, gets the case of the one file
+# it matches ignoring case (util/exception.h for util/Exception.h), so the build is the same on a
+# case-sensitive build machine. Nothing changes where the names already match
+export def include-case []: nothing -> nothing {
+  let src = ((ctx).src | path expand --no-symlink)
+  let lower = (files $"($src)/**/*" | each {|f| let r = ($f | path relative-to $src); {k: ($r | str lowercase), v: $r} })
+  for f in (files $"($src)/**/*.{h,hpp,hh,c,cc,cpp,cxx,rc}") {
+    let dir = ($f | path dirname | path relative-to $src)
+    # a file that is not UTF-8 is left as it is
+    let text = (try { open --raw $f | decode utf-8 } catch { continue })
+    let fixes = ($text | parse -r '#\s*include\s+"(?<p>[^"]+)"' | get p | uniq | where { $in !~ '\.\.' } | each {|p|
+      let cands = ([($src | path join $dir $p) ($src | path join $p)] | path expand --no-symlink)
+      if ($cands | any { path exists }) { return null }
+      let keys = ($cands | each { path relative-to $src | str lowercase })
+      let hit = ($lower | where k in $keys | get -o 0.v)
+      if $hit == null { return null }
+      # as many trailing components of the real path as the include has
+      {from: $p, to: ($hit | path split | last ($p | path split | length) | path join)}
+    } | compact)
+    if ($fixes | is-not-empty) {
+      $fixes | reduce -f $text {|x, t| $t | str replace -a $'"($x.from)"' $'"($x.to)"' } | save -f $f
+    }
+  }
+}
