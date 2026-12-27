@@ -204,7 +204,7 @@ def binaries-macho [c: record, inv: table]: nothing -> nothing {
 
 # no debug output yet, but CodeView LF_BUILDINFO in static libraries names the compiler's store path
 def binaries-coff [c: record, inv: table]: nothing -> nothing {
-  strip-archives $c.out ($inv | where type == f and rel =~ '\.(lib|obj|a)$')
+  strip-archives $c.out ($inv | where type == f and rel =~ '\.(lib|obj|a)$') --coff
   launchers $c
 }
 

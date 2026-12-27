@@ -29,12 +29,16 @@ export def split-debug [out: path, debug: path, njobs: int, files: table]: nothi
   note debug $"($ours.id | uniq | length) files, (du $debug | get 0.apparent)"
 }
 
-# objcopy fails on archives with non-object members (LTO bitcode, lib.rmeta): those keep DWARF
-export def strip-archives [out: path, archives: table]: nothing -> nothing {
+# objcopy fails on archives with non-object members (LTO bitcode, lib.rmeta): those keep DWARF.
+# --coff: llvm-objcopy leaves .llvm_addrsig naming symbol indices from before it rewrote the
+# symbol table, which lld-link then rejects ("invalid symbol index in addrsig section"). Without
+# the section lld treats every symbol as address-significant, which only costs some ICF folding
+export def strip-archives [out: path, archives: table, --coff]: nothing -> nothing {
   if ($archives | is-empty) { return }
   ^chmod u+w ...$archives.path
+  let extra = (if $coff { [--remove-section=.llvm_addrsig] } else { [] })
   for f in $archives {
-    if (^llvm-objcopy --strip-debug $f.path | complete).exit_code != 0 { note debug $"DWARF left in ($f.rel)" }
+    if (^llvm-objcopy --strip-debug ...$extra $f.path | complete).exit_code != 0 { note debug $"DWARF left in ($f.rel)" }
   }
 }
 
