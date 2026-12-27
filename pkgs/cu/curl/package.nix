@@ -7,6 +7,8 @@
 }:
 let
   windows = platform.os == "windows";
+  # the compiler as curl-config names it: on a Windows host it may be a Windows program, cc.exe
+  ccName = if windows then ''cc(\\.exe)?'' else "cc";
 in
 package {
   name = "curl";
@@ -32,7 +34,7 @@ package {
       name = "curl-config";
       run = ''
         let f = $"($c.out)/bin/curl-config"
-        let text = (open --raw $f | str replace -r "echo '[^']*/bin/cc'" "echo 'cc'")
+        let text = (open --raw $f | str replace -r "echo '[^']*/bin/${ccName}'" "echo 'cc'")
         $text | save -f $f
       '';
     }
