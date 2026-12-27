@@ -4,18 +4,22 @@
   buildPkgs,
   platform,
   when,
+  on,
 }:
 let
   windows = platform.os == "windows";
   # the compiler as curl-config names it: on a Windows host it may be a Windows program, cc.exe
   ccName = if windows then ''cc(\\.exe)?'' else "cc";
+  # Windows' own TLS, as Git for Windows uses, for the msvc ABI: no OpenSSL, nor perl to build it
+  schannel = windows && platform.abi == "msvc";
 in
 package {
   name = "curl";
   uses = [ "cmake" ];
   cmake.tool = buildPkgs.cmake-bootstrap; # cmake links this
   cmake.defs = {
-    CURL_USE_OPENSSL = true;
+    CURL_USE_OPENSSL = !schannel;
+    CURL_USE_SCHANNEL = when schannel true;
     CURL_USE_LIBPSL = false;
     CURL_USE_LIBSSH2 = false;
     BUILD_LIBCURL_DOCS = false;
@@ -39,10 +43,9 @@ package {
       '';
     }
   ];
-  dependencies = [
-    pkgs.openssl
+  dependencies = on (!schannel) [ pkgs.openssl ] ++ [
     pkgs.zlib
     pkgs.zstd
   ];
-  buildDependencies = [ buildPkgs.perl ];
+  buildDependencies = on (!schannel) [ buildPkgs.perl ];
 }
