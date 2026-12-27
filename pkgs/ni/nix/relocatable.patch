@@ -3,19 +3,19 @@ nix-daemon.service by name for ExecSearchPath=.
 
 --- a/misc/systemd/nix-daemon.service.in
 +++ b/misc/systemd/nix-daemon.service.in
-@@ -7,7 +7,8 @@ RequiresMountsFor=@localstatedir@/nix/db
+@@ -7,7 +7,8 @@
  ConditionPathIsReadWrite=@localstatedir@/nix/daemon-socket
  
  [Service]
--ExecStart=@@bindir@/nix-daemon nix-daemon --daemon
+-ExecStart=@@bindir@/nix-daemon nix-daemon
 +# by name: systemd >= 250 looks on ExecSearchPath=, set it in a drop-in
-+ExecStart=nix-daemon --daemon
++ExecStart=nix-daemon
  KillMode=process
  LimitNOFILE=1048576
  TasksMax=1048576
 --- a/src/nix/man-pages.cc
 +++ b/src/nix/man-pages.cc
-@@ -8,7 +8,10 @@ namespace nix {
+@@ -9,7 +9,10 @@
  
  std::filesystem::path getNixManDir()
  {
@@ -29,7 +29,7 @@ nix-daemon.service by name for ExecSearchPath=.
  void showManPage(const std::string & name)
 --- a/src/nix/meson.build
 +++ b/src/nix/meson.build
-@@ -60,11 +60,10 @@ prefix = get_option('prefix')
+@@ -60,11 +60,10 @@
  
  bindir = get_option('bindir')
  bindir = fs.is_absolute(bindir) ? bindir : prefix / bindir
@@ -40,11 +40,11 @@ nix-daemon.service by name for ExecSearchPath=.
 -configdata.set_quoted('NIX_MAN_DIR', mandir)
 +configdata.set_quoted('NIX_MAN_DIR', fs.relative_to(mandir, bindir))
  
- config_priv_h = configure_file(
-   configuration : configdata,
+ configdata.set_quoted('FALLBACK_BASH', get_option('bash-program'))
+ 
 --- a/src/nix/self-exe.cc
 +++ b/src/nix/self-exe.cc
-@@ -24,13 +24,6 @@ std::filesystem::path getNixBin(std::optional<std::string_view> binaryNameOpt)
+@@ -26,13 +26,6 @@
              return path;
      }
  

@@ -1,0 +1,113 @@
+From 8ac7bea91b06d56a8c73c6c775caf17206cb413c Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?J=C3=B6rg=20Thalheim?= <joerg@thalheim.io>
+Date: Sat, 12 Sep 2026 12:25:02 +0200
+Subject: [PATCH] resolveDerivedPath: rebuild dynamic derivations lost to GC
+
+The realisation of `x.drv.drv^out` names a .drv file, which the garbage collector can delete while the realisation stays.
+Building `x.drv.drv^out^out` then failed with "path ... is not valid" instead of running the producer again.
+Report such a path as a missing realisation.
+---
+ src/libstore-tests/derived-path-resolve.cc | 65 ++++++++++++++++++++++
+ src/libstore-tests/meson.build             |  1 +
+ src/libstore/misc.cc                       |  4 ++
+ 3 files changed, 70 insertions(+)
+ create mode 100644 src/libstore-tests/derived-path-resolve.cc
+
+diff --git a/src/libstore-tests/derived-path-resolve.cc b/src/libstore-tests/derived-path-resolve.cc
+new file mode 100644
+index 000000000000..aaa98e4eb928
+--- /dev/null
++++ b/src/libstore-tests/derived-path-resolve.cc
+@@ -0,0 +1,65 @@
++#include <gtest/gtest.h>
++
++#include "nix/store/derivations.hh"
++#include "nix/store/dummy-store-impl.hh"
++#include "nix/store/realisation.hh"
++#include "nix/store/store-api.hh"
++#include "nix/store/tests/libstore.hh"
++
++namespace nix {
++
++class ResolveDerivedPathTest : public ::testing::Test
++{
++public:
++    static void SetUpTestSuite()
++    {
++        initLibStore(false);
++    }
++
++protected:
++    EnableExperimentalFeature caFeature{"ca-derivations"};
++    EnableExperimentalFeature dynFeature{"dynamic-derivations"};
++
++    ref<DummyStore> store = [] {
++        auto cfg = make_ref<DummyStoreConfig>(StoreReference::Params{});
++        cfg->readOnly = false;
++        return cfg->openDummyStore();
++    }();
++
++    Derivation textDrv(std::string name)
++    {
++        return Derivation{
++            .outputs =
++                {{"out",
++                  DerivationOutput{DerivationOutput::CAFloating{
++                      .method = ContentAddressMethod::Raw::Text,
++                      .hashAlgo = HashAlgorithm::SHA256,
++                  }}}},
++            .platform = "x86_64-linux",
++            .builder = "/bin/sh",
++            .name = std::move(name),
++        };
++    }
++};
++
++// producer^out is realised but its path, the inner derivation, was garbage collected
++TEST_F(ResolveDerivedPathTest, nestedOutputOfCollectedDerivation)
++{
++    auto producer = store->writeDerivation(textDrv("inner.drv"));
++    StorePath inner{"g1w7hy3qg1w7hy3qg1w7hy3qg1w7hy3q-inner.drv"};
++
++    store->registerDrvOutput(Realisation{{.outPath = inner}, DrvOutput{producer, "out"}}, NoCheckSigs);
++    ASSERT_FALSE(store->isValidPath(inner));
++
++    auto req = SingleDerivedPath::Built{
++        .drvPath = make_ref<SingleDerivedPath>(SingleDerivedPath::Built{
++            .drvPath = makeConstantStorePathRef(producer),
++            .output = "out",
++        }),
++        .output = "out",
++    };
++
++    EXPECT_THROW(resolveDerivedPath(*store, req), MissingRealisation);
++}
++
++} // namespace nix
+diff --git a/src/libstore-tests/meson.build b/src/libstore-tests/meson.build
+index 5cc807e4a5f1..78d6ddf0153f 100644
+--- a/src/libstore-tests/meson.build
++++ b/src/libstore-tests/meson.build
+@@ -43,6 +43,7 @@ sources = files(
+   'derivation/masked.cc',
+   'derivation/resolution.cc',
+   'derivation/write.cc',
++  'derived-path-resolve.cc',
+   'derived-path.cc',
+   'downstream-placeholder.cc',
+   'dummy-store.cc',
+diff --git a/src/libstore/misc.cc b/src/libstore/misc.cc
+index 9e77f56673b9..ba6847dac444 100644
+--- a/src/libstore/misc.cc
++++ b/src/libstore/misc.cc
+@@ -403,6 +403,10 @@ StorePath resolveDerivedPath(Store & store, const SingleDerivedPath & req, Store
+                 auto outPath = deepQueryPartialDerivationOutput(store, drvPath, bfd.output, evalStore_);
+                 if (!outPath)
+                     throw MissingRealisation(store, *bfd.drvPath, drvPath, bfd.output);
++                /* The realisation of a dynamic derivation can outlive the .drv file it names (garbage collection). */
++                if (outPath->isDerivation() && !store.isValidPath(*outPath)
++                    && !(evalStore_ && evalStore_->isValidPath(*outPath)))
++                    throw MissingRealisation(store, *bfd.drvPath, drvPath, bfd.output);
+                 return *outPath;
+             },
+         },
