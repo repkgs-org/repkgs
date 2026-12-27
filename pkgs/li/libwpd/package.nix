@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "libwpd";
+  platforms.posix = true;
   uses = [ "autotools" ];
   patches = [ ./include.patch ];
   autotools.flags = [

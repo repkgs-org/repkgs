@@ -2,6 +2,7 @@
 { package }:
 package {
   name = "zxcvbn-c";
+  platforms.posix = true;
   uses = [ "make" ];
   make.flags = [
     "CC=cc"

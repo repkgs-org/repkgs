@@ -4,6 +4,7 @@
 }:
 package {
   name = "libxslt";
+  platforms.posix = true;
   uses = [ "autotools" ];
   autotools.flags = [
     "--without-python"

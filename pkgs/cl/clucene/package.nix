@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "clucene";
+  platforms.posix = true;
   uses = [ "cmake" ];
   patches = [
     ./binary-function.patch

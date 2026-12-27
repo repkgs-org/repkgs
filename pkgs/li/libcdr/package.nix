@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "libcdr";
+  platforms.posix = true;
   uses = [ "autotools" ];
   autotools.flags = [
     "--disable-werror"

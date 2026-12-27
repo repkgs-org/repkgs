@@ -6,6 +6,7 @@
 }:
 package {
   name = "libvisio";
+  platforms.posix = true;
   uses = [ "autotools" ];
   autotools.flags = [
     "--disable-werror"

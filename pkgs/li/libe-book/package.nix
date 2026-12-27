@@ -6,6 +6,7 @@
 }:
 package {
   name = "libe-book";
+  platforms.posix = true;
   uses = [ "autotools" ];
   autotools.flags = [
     # it calls icu-uc too, which icu-i18n.pc requires only privately

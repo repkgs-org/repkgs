@@ -2,6 +2,7 @@
 { package }:
 package {
   name = "libnumbertext";
+  platforms.posix = true;
   uses = [ "autotools" ];
   patches = [ ./relocatable.patch ];
 }

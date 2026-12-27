@@ -2,6 +2,7 @@
 { package, buildPkgs }:
 package {
   name = "hyphen";
+  platforms.posix = true;
   uses = [ "autotools" ];
   buildDependencies = [ buildPkgs.perl ]; # substrings.pl turns patterns into dictionaries
 }

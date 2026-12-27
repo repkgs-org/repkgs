@@ -2,6 +2,7 @@
 { package }:
 package {
   name = "md4c";
+  platforms.posix = true;
   uses = [ "cmake" ];
   bin = [ "md2html" ];
 }

@@ -5,6 +5,7 @@
 }:
 package {
   name = "fontconfig";
+  platforms.posix = true;
   uses = [ "meson" ];
   meson.defs = {
     doc = "disabled";

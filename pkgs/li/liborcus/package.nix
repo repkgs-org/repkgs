@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "liborcus";
+  platforms.posix = true;
   uses = [ "autotools" ];
   autotools.flags = [
     "--disable-spreadsheet-model"

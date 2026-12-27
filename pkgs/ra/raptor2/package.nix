@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "raptor2";
+  platforms.posix = true;
   uses = [ "autotools" ];
   patches = [ ./libxml2-2.11.patch ];
   autotools.flags = [

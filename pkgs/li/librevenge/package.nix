@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "librevenge";
+  platforms.posix = true;
   uses = [ "autotools" ];
   autotools.flags = [
     "--disable-werror"

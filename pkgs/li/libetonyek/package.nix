@@ -6,6 +6,7 @@
 }:
 package {
   name = "libetonyek";
+  platforms.posix = true;
   uses = [ "autotools" ];
   patches = [ ./mdds-3.patch ];
   autotools.flags = [

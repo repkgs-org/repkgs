@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "libpagemaker";
+  platforms.posix = true;
   uses = [ "autotools" ];
   patches = [ ./includes.patch ];
   autotools.flags = [

@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "libmwaw";
+  platforms.posix = true;
   uses = [ "autotools" ];
   autotools.flags = [
     "--disable-werror"

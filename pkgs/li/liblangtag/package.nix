@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "liblangtag";
+  platforms.posix = true;
   uses = [ "autotools" ];
   patches = [ ./relocatable.patch ];
   autotools.flags = [

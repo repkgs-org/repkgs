@@ -2,5 +2,6 @@
 { package }:
 package {
   name = "libexttextcat";
+  platforms.posix = true;
   uses = [ "autotools" ];
 }

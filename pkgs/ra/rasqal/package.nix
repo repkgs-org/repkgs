@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "rasqal";
+  platforms.posix = true;
   uses = [ "autotools" ];
   autotools.flags = [
     "--disable-gtk-doc"

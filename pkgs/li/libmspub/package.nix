@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "libmspub";
+  platforms.posix = true;
   uses = [ "autotools" ];
   patches = [ ./stdint.patch ];
   autotools.flags = [

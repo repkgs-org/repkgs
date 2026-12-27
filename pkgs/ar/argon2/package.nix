@@ -2,6 +2,7 @@
 { package }:
 package {
   name = "argon2";
+  platforms.posix = true;
   uses = [ "make" ];
   make.flags = [
     "CC=cc"

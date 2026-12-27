@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "libepubgen";
+  platforms.posix = true;
   uses = [ "autotools" ];
   autotools.flags = [
     "--disable-werror"

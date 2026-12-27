@@ -6,6 +6,7 @@
 }:
 package {
   name = "redland";
+  platforms.posix = true;
   uses = [ "autotools" ];
   patches = [ ./relocatable.patch ];
   autotools.flags = [

@@ -16,6 +16,7 @@ let
 in
 package {
   name = "nss";
+  platforms.posix = true;
   uses = [ "make" ];
   make.root = "nss";
   # not nss_build_all, which builds the bundled NSPR first

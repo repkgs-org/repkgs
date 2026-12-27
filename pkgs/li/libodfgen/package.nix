@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "libodfgen";
+  platforms.posix = true;
   uses = [ "autotools" ];
   patches = [ ./missing-include.patch ];
   autotools.flags = [

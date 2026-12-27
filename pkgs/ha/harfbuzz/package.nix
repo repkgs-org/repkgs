@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "harfbuzz";
+  platforms.posix = true;
   uses = [ "meson" ];
   meson.defs = {
     icu = "enabled";

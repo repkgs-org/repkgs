@@ -13,6 +13,7 @@ let
 in
 package {
   name = "nspr";
+  platforms.posix = true;
   uses = [ "autotools" ];
   autotools.root = "nspr";
   # without it configure builds for the 32-bit ABI even on a 64-bit host

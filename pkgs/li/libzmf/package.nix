@@ -2,6 +2,7 @@
 { package, pkgs }:
 package {
   name = "libzmf";
+  platforms.posix = true;
   uses = [ "autotools" ];
   autotools.flags = [
     "--disable-werror"
