@@ -1,0 +1,16 @@
+Upstream commit adcea4039 (2.36) sets HAVE_EMBEDDED_SANDBOX_SHELL only when it finds busybox or
+embeds it. The use stayed a bare #if, which -Werror=undef rejects when no busybox is on the build
+PATH. Not repaired on master at 0f0df1cfe (December 2026).
+
+diff --git a/src/libstore/linux/build/linux-derivation-builder.cc b/src/libstore/linux/build/linux-derivation-builder.cc
+--- a/src/libstore/linux/build/linux-derivation-builder.cc
++++ b/src/libstore/linux/build/linux-derivation-builder.cc
+@@ -815,7 +815,7 @@
+     for (auto & i : pathsInChroot) {
+         if (i.second.source == "/proc")
+             continue; // backwards compatibility
+-#if HAVE_EMBEDDED_SANDBOX_SHELL
++#if defined(HAVE_EMBEDDED_SANDBOX_SHELL) && HAVE_EMBEDDED_SANDBOX_SHELL
+         if (i.second.source == "__embedded_sandbox_shell__") {
+             static constexpr unsigned char sh[] = {
+ #  embed EMBEDDED_SANDBOX_SHELL_PATH

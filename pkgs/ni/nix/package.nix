@@ -48,6 +48,18 @@ package {
   ];
   patches = [
     ./relocatable.patch
+    ./upstream-undef-embedded-sandbox-shell.patch
+    # Three fixes for content-addressed derivations, from the branch `repkgs` of
+    # https://github.com/Mic92/nix-1. Each one goes away when upstream merges its pull request.
+    # a derivation that a dynamic derivation makes (`x.drv.drv.drv^out^out^out`) builds again after
+    # the garbage collector deleted it: NixOS/nix#16459
+    ./upstream-ca-resolve-lost-derivation.patch
+    # $out is the same path in the first build and in a rebuild: NixOS/nix#16465
+    ./upstream-ca-same-scratch-path.patch
+    # the scratch path is empty before each build, also without the build sandbox
+    ./ca-clean-scratch-path.patch
+    # an output that is not reproducible builds again after its deletion: NixOS/nix#16477
+    ./upstream-ca-replace-lost-build-trace.patch
   ];
   tests.run = false;
 }

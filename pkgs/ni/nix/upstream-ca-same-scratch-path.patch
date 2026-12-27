@@ -1,0 +1,102 @@
+From 6d2baa0b7a0a2b8c2bdccf9a2137f0ae90787d59 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?J=C3=B6rg=20Thalheim?= <joerg@thalheim.io>
+Date: Sun, 13 Sep 2026 06:40:56 +0200
+Subject: [PATCH] libstore: build floating CA outputs under the same scratch
+ path every time
+
+A rebuild of a floating CA output ran with $out set to the previously
+realised path instead of the placeholder the first build saw. Content can
+depend on $out beyond what hash rewriting undoes (ELF build ids, string
+tables ordered by hash), so --check or a rebuild after gc produced other
+bytes and failed with "Trying to register a realisation ... but we
+already have another one locally".
+---
+ .../unix/build/unix-derivation-builder.cc     | 10 +++++++---
+ tests/functional/ca/meson.build               |  1 +
+ tests/functional/ca/scratch-path.nix          | 10 ++++++++++
+ tests/functional/ca/scratch-path.sh           | 19 +++++++++++++++++++
+ 4 files changed, 37 insertions(+), 3 deletions(-)
+ create mode 100644 tests/functional/ca/scratch-path.nix
+ create mode 100755 tests/functional/ca/scratch-path.sh
+
+diff --git a/src/libstore/unix/build/unix-derivation-builder.cc b/src/libstore/unix/build/unix-derivation-builder.cc
+index e1eddd44d7cb..2816b5ab0066 100644
+--- a/src/libstore/unix/build/unix-derivation-builder.cc
++++ b/src/libstore/unix/build/unix-derivation-builder.cc
+@@ -292,8 +292,12 @@ std::optional<Descriptor> UnixDerivationBuilderImpl::startBuild()
+            after the build, we discard the redirected outputs
+            corresponding to the valid outputs, and rewrite the
+            contents of the new outputs to replace the dummy strings
+-           with the actual hashes. */
+-        auto scratchPath = !status.known ? makeFallbackPath(outputName)
++           with the actual hashes.
++
++           Floating outputs always build under the placeholder: their
++           content may depend on $out beyond rewritable self references. */
++        const bool floating = !derivationType.hasKnownOutputPaths() && !derivationType.isImpure();
++        auto scratchPath = !status.known || floating ? makeFallbackPath(outputName)
+                            : !needsHashRewrite()
+                                /* Can always use original path in sandbox */
+                                ? status.known->path
+@@ -314,7 +318,7 @@ std::optional<Descriptor> UnixDerivationBuilderImpl::startBuild()
+         inputRewrites[hashPlaceholder(outputName)] = store->printStorePath(scratchPath);
+ 
+         /* Additional tasks if we know the final path a priori. */
+-        if (!status.known)
++        if (!status.known || floating)
+             continue;
+         auto fixedFinalPath = status.known->path;
+ 
+diff --git a/tests/functional/ca/meson.build b/tests/functional/ca/meson.build
+index 2625388e4eb3..9b9ce54c726a 100644
+--- a/tests/functional/ca/meson.build
++++ b/tests/functional/ca/meson.build
+@@ -23,6 +23,7 @@ suites += {
+     'post-hook.sh',
+     'recursive.sh',
+     'repl.sh',
++    'scratch-path.sh',
+     'selfref-gc.sh',
+     'signatures.sh',
+     'substitute.sh',
+diff --git a/tests/functional/ca/scratch-path.nix b/tests/functional/ca/scratch-path.nix
+new file mode 100644
+index 000000000000..f0f4b701b70d
+--- /dev/null
++++ b/tests/functional/ca/scratch-path.nix
+@@ -0,0 +1,10 @@
++with import ./config.nix;
++
++# content depends on $out beyond rewritable self references
++mkDerivation {
++  name = "out-dependent";
++  buildCommand = "mkdir $out; echo $out | cksum > $out/sum";
++  __contentAddressed = true;
++  outputHashMode = "recursive";
++  outputHashAlgo = "sha256";
++}
+diff --git a/tests/functional/ca/scratch-path.sh b/tests/functional/ca/scratch-path.sh
+new file mode 100755
+index 000000000000..64dc8a2dc430
+--- /dev/null
++++ b/tests/functional/ca/scratch-path.sh
+@@ -0,0 +1,19 @@
++#!/usr/bin/env bash
++
++# Rebuilding a floating CA output must see the same $out as the first build:
++# content may depend on it beyond rewritable self references (build ids).
++
++source common.sh
++
++requireDaemonNewerThan "2.36.0pre20260916"
++
++out1=$(nix-build ./scratch-path.nix --no-out-link)
++sum1=$(cat "$out1/sum")
++
++nix-store --delete "$out1"
++out2=$(nix-build ./scratch-path.nix --no-out-link)
++
++[[ "$out1" == "$out2" ]]
++[[ "$sum1" == "$(cat "$out2/sum")" ]]
++
++nix-build ./scratch-path.nix --no-out-link --check
