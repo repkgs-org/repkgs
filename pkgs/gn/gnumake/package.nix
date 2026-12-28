@@ -19,7 +19,7 @@ package {
   phases.before."autotools.test" = [
     {
       name = "skip-general4";
-      run = "rm ($c.src)/tests/scripts/misc/general4";
+      run = "rm $src/tests/scripts/misc/general4";
     }
   ];
   bin = [ "make" ];

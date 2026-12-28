@@ -26,12 +26,7 @@ package {
     ./upstream-kpropd-loopback-only-listen.patch
     ./relocatable.patch # plugin dirs, kprop and kdb5_util relative to the library or daemon
   ];
-  phases.after."autotools.install" = [
-    {
-      name = "compile_et-dir";
-      run = "edit $\"($c.out)/bin/compile_et\" { str replace $\"DIR=($c.out)\" 'DIR=$(cd \"$(dirname \"$0\")/..\" && pwd -P)' }";
-    }
-  ];
+  phases.after."autotools.install" = [ "krb5.compile-et-dir" ];
   tests.parallel = false; # every test directory starts a KDC on the same fixed ports
   buildDependencies = [
     buildPkgs.bison

@@ -39,27 +39,34 @@ package {
     name = "configure";
     run = ''
       # configure derives the .pc dir from pkg-config's search path otherwise
-      $env.PKG_CONFIG_LIBDIR = $"($c.out)/lib/pkgconfig"
-      $env.BUILD_CC = $env.CC_FOR_BUILD # cross: it guesses gcc
-      autotools configure
+      export PKG_CONFIG_LIBDIR=$out/lib/pkgconfig
+      export BUILD_CC=$CC_FOR_BUILD # cross: it guesses gcc
+      autotools.configure
     '';
   };
   phases.after."autotools.install" = [
     {
       name = "compat-links";
+      # -lncurses, -ltinfo etc. resolve to the wide variants
+      vars.libs = [
+        "ncurses"
+        "form"
+        "panel"
+        "menu"
+      ]
+      ++ on (platform.os != "windows") [ "tinfo" ];
       run = ''
-        let lib = $"($c.out)/lib"
-        # -lncurses, -ltinfo etc. resolve to the wide variants
-        for l in ([ncurses form panel menu] ++ (if $c.platform.os == "windows" { [] } else { [tinfo] })) {
-          ^ln -sf (linklib $"($l)w") $"($lib)/(linklib $l)"
-          if $c.platform.binfmt != "coff" { ^ln -sf (shlib $"($l)w" 6) $"($lib)/(shlib $l 6)" }
-          ^ln -sf $"($l)w.pc" $"($lib)/pkgconfig/($l).pc"
-        }
-        # a #!$SHELL script duplicating the .pc files
-        rm $"($c.out)/bin/ncursesw6-config"
+        for l in $libs; do
+          ln -sf $(core.linklib "$l"w) $out/lib/$(core.linklib $l)
+          if test ${platform.binfmt} != coff; then
+            ln -sf $(core.shlib "$l"w 6) $out/lib/$(core.shlib $l 6)
+          fi
+          ln -sf "$l"w.pc $out/lib/pkgconfig/$l.pc
+        done
       '';
     }
   ];
+  remove = [ "bin/ncursesw6-config" ]; # a #!$SHELL script duplicating the .pc files
   tests.run = false; # interactive
   bin = [
     "tic"
