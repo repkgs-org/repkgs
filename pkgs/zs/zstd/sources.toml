@@ -4,8 +4,9 @@ purl = "pkg:github/facebook/zstd"
 [[source]]
 key = "default"
 url = "https://github.com/facebook/zstd/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-tNFWIT9ydfozB8dWcmTMuZLCQmQudTFJIkSr0aG7S44="
+hash = "sha256-bzIcrgp7uYeJ+LEv6Nb9Nd41jGfJvUvDZ0nxQBu5Tvo="
 
 [pin]
-version = "1.5.7"
-tag = "v1.5.7"
+version = "1.6.0"
+date = "2026-11-23"
+tag = "v1.6.0"

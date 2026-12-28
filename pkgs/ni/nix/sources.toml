@@ -4,9 +4,9 @@ purl = "pkg:github/NixOS/nix"
 [[source]]
 key = "default"
 url = "https://github.com/NixOS/nix/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-9Rv764+TAhZ0mNbjkReNOBHraHHNuMgqILvPi4HHS2c="
+hash = "sha256-CjvipPJ0aDtROtG9A9M/hKnP13+ZJCgei31KsIwUMN4="
 
 [pin]
-version = "2.35.6"
-tag = "2.35.6"
-date = "2026-11-10"
+version = "2.36.1"
+tag = "2.36.1"
+date = "2026-12-13"

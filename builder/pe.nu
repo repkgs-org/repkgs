@@ -59,7 +59,8 @@ export def main [c: record, renv: record]: nothing -> nothing {
     note launcher $"($rel): PATH += ($foreign | each { path dirname | path basename } | str join ' ')"
   }
   if ($foreign | is-not-empty) {
-    let f = $"($c.out)/exports.json"
+    let f = (exports-file $c.out)
+    mkdir ($f | path dirname)
     (if ($f | path exists) { open $f } else { {} }) | upsert dllDirs $foreign | to json | save -f $f
   }
 }

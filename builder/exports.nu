@@ -1,15 +1,18 @@
-# exports.json: what a package offers dependents (include, lib, pkgconfig, aclocal dirs relative
+# nix-support/exports.json: what a package offers dependents (include, lib, pkgconfig, aclocal dirs relative
 # to its root, libs, env, propagate), read with defaults from the tree and written by finish.
-# env.nu turns the closure of these into search paths
+# env.nu turns the closure of these into search paths. In nix-support/ because `nix profile` and
+# nixpkgs' buildEnv skip that directory: at the root, any two packages would clash on it
 
 use glob.nu [files]
 use names.nu [linkable-libs]
+
+export def exports-file [root: path]: nothing -> string { $"($root)/nix-support/exports.json" }
 
 def existing [root: path, rels: list<string>]: nothing -> list<string> { $rels | where {|d| $"($root)/($d)" | path exists } }
 
 # a package's exports with defaults filled in. Used for dependencies and for writing our own
 export def exports-of [p: path]: nothing -> record<name: string, includeDirs: list<string>, libDirs: list<string>, libs: list<string>, pkgconfigDirs: list<string>, aclocalDirs: list<string>, env: record, propagate: list<string>, dllDirs: list<string>> {
-  let f = $"($p)/exports.json"
+  let f = (exports-file $p)
   let e = if ($f | path exists) { open $f } else { {} }
   let expand = {|s| $s | str replace -a "{root}" $p | str replace -a "{store}" ($p | path dirname) }
   {
@@ -57,7 +60,8 @@ export def write-exports [out: string, spec: record, platform: record, deps: lis
   let exports = ($exports | update propagate { $in ++ (required-deps $out $deps $exports) | uniq })
   let rel = {|s| $s | str replace -a $out "{root}" | str replace -a $env.NIX_STORE "{store}" }
   let exports = (if ($exports.dllDirs | is-empty) { $exports | reject dllDirs } else { $exports | update dllDirs { each { do $rel $in } } })
-  $exports | to json | save -f $"($out)/exports.json"
+  mkdir $"($out)/nix-support"
+  $exports | to json | save -f (exports-file $out)
 }
 
 # dependencies our .pc files (Requires) and cmake configs (find_dependency) name: a consumer
