@@ -32,6 +32,38 @@ def fetchurls(rows):
     )
     return [r | dict(drv = m["drv"], out = m["out"]) for r, m in zip(rows, made)]
 
+# a second producer stage, for locks whose hashes pin metadata that in turn pins the files (jsr):
+# `script` (a sibling of this file) runs exactly like the first stage (same environment plus
+# `stage_attrs`, the path of a JSON file with `attrs`) once `inputs` (.drv paths) are built. What
+# it submits is this producer's result, so nix/fetch.nix unwraps such fetchers with one more outputOf.
+def stage(name, script, attrs, inputs):
+    drv_name = name + ".drv"
+    attrs_file = sh_out("printf %s $json | jig nix-store add-text $name-attrs.json", json = to_json(attrs))
+    env = {n: getenv(n) for n in ("system", "seed", "jig", "rig", "assemble", "PATH")}
+    path = beside(script)
+    producers = path.removesuffix("/fetch/" + script)  # the store path
+    srcs = [env["seed"], env["jig"], env["rig"], env["assemble"], producers, attrs_file]
+    drv = dict(
+        name = drv_name,
+        system = env["system"],
+        builder = env["rig"] + "/bin/rig",
+        args = [path],
+        outputs = {"out": {"hashAlgo": "text:sha256"}},
+        inputDrvs = {d: ["out"] for d in inputs},
+        inputSrcs = srcs,
+        env = env | dict(
+            name = drv_name,
+            stage_attrs = attrs_file,
+            requiredSystemFeatures = "builder-rpc-v0",
+            preferLocalBuild = "1",
+            outputHashMode = "text",
+            outputHashAlgo = "sha256",
+        ),
+    )
+    drv = add_drv(drv_name, drv, srcs + inputs)
+    log("%s: second stage after %d inputs -> %s" % (name, len(inputs), drv))
+    sh("jig nix-store submit $drv out")
+
 # The collecting derivation, submitted as this producer's output: a floating-CA derivation in which
 # rig runs assemble.star to lay out `layout` (the entries are described there). `inputs` are the .drv
 # paths whose outputs `layout` refers to. nix/fetch.nix gives the paths seed, rig and assemble.

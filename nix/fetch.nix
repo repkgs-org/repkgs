@@ -116,7 +116,7 @@ in
       source,
       root ? ".",
     }:
-    dynamic "pnpm-deps" "fetch/pnpm.nu" { inherit source root; };
+    dynamic "pnpm-deps" "fetch/pnpm.star" { inherit source root; };
 
   # yarn.lock (classic v1) -> a yarn offline mirror directory. builder/systems/yarn.nu installs --offline from it.
   yarnDeps =
@@ -133,16 +133,16 @@ in
       source,
       root ? ".",
     }:
-    dynamic "bun-deps" "fetch/bun.nu" { inherit source root; };
+    dynamic "bun-deps" "fetch/bun.star" { inherit source root; };
 
   # deno.lock (v4+) -> a $DENO_DIR (npm/ and remote/ caches) for `deno … --cached-only`; jsr
-  # hashes pin metadata that pins the files, hence two stages (builder/fetch/deno.nu, deno-files.nu).
+  # hashes pin metadata that pins the files, hence two stages (builder/fetch/deno.star, deno-files.star).
   denoDeps =
     {
       source,
       root ? ".",
     }:
-    twoStage "deno-deps" "fetch/deno.nu" { inherit source root; };
+    twoStage "deno-deps" "fetch/deno.star" { inherit source root; };
 
   # uv.lock -> { dist/, vendor/, plan.json }: one artefact per package of the project's runtime
   # closure, installed by builder/systems/pyapp.nu

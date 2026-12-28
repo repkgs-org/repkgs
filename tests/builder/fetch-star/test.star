@@ -1,10 +1,14 @@
 # builder/fetch/*.star: what the producers refuse, and the layout of the derivation that they write
 load("fetch/assemble.star", assemble = "main")
+load("fetch/bun.star", "lock_entries", "read_jsonc")
 load("fetch/cargo.star", "vendor_layout")
+load("fetch/deno-files.star", "cache_path", "content_type", "jsr_modules")
+load("fetch/deno.star", "npm_key_id")
 load("fetch/dyn-drv.star", "json_file", "parse_sri", "uniq_by", "url_path")
 load("fetch/gems.star", "checksums")
 load("fetch/go.star", "go_sum", "proxy_case")
 load("fetch/hex.star", "mix_lock", "rebar_lock")
+load("fetch/npm-registry.star", "split_id", "tarball_url")
 load("fetch/npm.star", "relock", "remote_entries")
 load("fetch/yarn.star", "mirror_name", "parse_lock")
 
@@ -66,6 +70,34 @@ def test_locks():
     check("yarn: berry is an error", not attempt(parse_lock, "__metadata:\n").ok)
     check("yarn: scope in the mirror name", mirror_name("https://r/@s/a/-/a-1.1.tgz") == "@s-a-1.1.tgz" and mirror_name("https://r/a/-/a-1.tgz") == "a-1.tgz")
 
+def test_npm_registry():
+    # deno.lock npm keys: "<name>@<version>[_<peer>@<version>...]", names may contain "_"
+    for key, name, version in [
+        ("vite@5.0.0_@types+node@20.0.0", "vite", "5.0.0"),
+        ("string_decoder@1.3.0", "string_decoder", "1.3.0"),
+        ("@std/fs@1.0.0_x@1_y@2", "@std/fs", "1.0.0"),
+        ("a_b@1.0.0_c_d@2.0.0", "a_b", "1.0.0"),
+    ]:
+        check("deno npm key " + key, npm_key_id(key) == (name, version))
+    check("a package without a version is an error", not attempt(split_id, "@o/a").ok)
+    check("tarball_url: the scope is not in the file", tarball_url("@o/a", "1") == "https://registry.npmjs.org/@o/a/-/a-1.tgz")
+    check("tarball_url: another registry", tarball_url("a", "1", "https://r/") == "https://r/a/-/a-1.tgz")
+
+    # bun.lock: workspace members are ["name@workspace:path"] with nothing else, and commas can trail
+    lock = read_jsonc('{"packages": {"l": ["l@4.0.0", "", {}, "sha512-xx",], "app": ["app@workspace:p/app"], "g": ["g@github:o/g", {}, "o-g-1"],\n}}')
+    check("bun entries", lock_entries(lock["packages"]) == [
+        dict(id = "l@4.0.0", registry = "", integrity = "sha512-xx"),
+        dict(id = "app@workspace:p/app", registry = "", integrity = None),
+        dict(id = "g@github:o/g", registry = {}, integrity = None),
+    ])
+
+    check("deno: cache path", cache_path("https://h.x/a?b=1") == "remote/https/h.x/" + sha256("/a?b=1"))
+    check("deno: cache path with a port", cache_path("http://h:8080") == "remote/http/h_PORT8080/" + sha256("/"))
+    check("deno: content type", [content_type("https://h.x/" + f) for f in ("a.d.ts", "a.mjs?x=.json", "js", "a.json")] == ["text/typescript", "text/javascript", "text/typescript", "application/json"])
+    meta = dict(manifest = {"/a.ts": dict(checksum = "sha256-ab"), "/README.md": dict(checksum = "sha256-cd")}, moduleGraph2 = {"/a.ts": {}})
+    rows = jsr_modules(dict(name = "@o/p", version = "1"), meta)
+    check("deno: only files of the module graph", [(r["url"], r["sha256"]) for r in rows] == [("https://jsr.io/@o/p/1/a.ts", "ab")])
+
 def test_layout():
     top = getenv("PWD")
     mkdir("in/c-1/bin")
@@ -96,5 +128,6 @@ def test_layout():
 
 def main():
     test_locks()
+    test_npm_registry()
     test_layout()
     mkdir(getenv("out"))
