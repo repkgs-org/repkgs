@@ -21,9 +21,9 @@ struct RustInvocation {
   std::string crate_name;
   std::string out_dir;
   std::string sysroot;  // --sysroot: where cross builds find the target's libstd
-  // -C metadata / -C extra-filename are cargo's dependency-graph hash: they name the outputs but
-  // do not change their contents beyond that name, so they stay out of the key. Artifacts are
-  // stored with the stem replaced by "@" and renamed on restore
+  // -C extra-filename, to find the dep-info. It stays in the key, as does -C metadata: rustc hashes
+  // metadata into every symbol name and writes extra-filename into the rmeta and the rlib's member
+  // names
   std::string extra_filename;
   bool links = false;
   bool has_crate_type = false;

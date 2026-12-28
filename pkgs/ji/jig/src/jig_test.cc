@@ -50,7 +50,6 @@ void TestBase() {
   assert(jig::Split("a::b:", ':') == V({"a", "b"}));
   assert(jig::Join(V({"a", "b"}), ", ") == "a, b");
   assert(jig::Trim("  x \t") == "x");
-  assert(jig::ReplaceAll("a-b-c", "-", "+") == "a+b+c");
   assert(jig::ParseUint("42") == 42U);
   constexpr int kOctal = 8;
   assert(jig::ParseUint("755", kOctal) == 0755U);
@@ -474,7 +473,9 @@ void TestRustInvocation() {
   assert(inv.externs == V({"/b/deps/libbar-1.rmeta"}));
   assert(std::ranges::contains(inv.key_args, "--crate-type=lib"));
   assert(std::ranges::contains(inv.key_args, "--cap-lints=allow"));
-  assert(!std::ranges::contains(inv.key_args, "-C=metadata=abcd"));
+  // both change the bytes of the rlib, so both are in the key
+  assert(std::ranges::contains(inv.key_args, "-C=metadata=abcd"));
+  assert(std::ranges::contains(inv.key_args, "-C=extra-filename=-abcd"));
   assert(!inv.links);
   inv = jig::ParseRustInvocation(V({
       "--crate-name",

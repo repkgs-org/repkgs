@@ -83,8 +83,8 @@ auto ParseDepInfo(std::string_view text) -> DepInfo {
 
 namespace {
 
-// "<name> <octal mode> <size>\n<bytes>" per file. The metadata stem is replaced by "@"
-auto PackFiles(std::span<const std::string> paths, std::string_view stem) -> std::string {
+// "<name> <octal mode> <size>\n<bytes>" per file
+auto PackFiles(std::span<const std::string> paths) -> std::string {
   std::string blob;
   for (const std::string& path : paths) {
     const std::optional<std::string> data = ReadFile(path);
@@ -93,13 +93,13 @@ auto PackFiles(std::span<const std::string> paths, std::string_view stem) -> std
     }
     std::error_code ignored;
     const unsigned mode = static_cast<unsigned>(fs::status(path, ignored).permissions()) & kPermissionBits;
-    blob += std::format("{} {:o} {}\n", ReplaceAll(fs::path(path).filename().string(), stem, "@"), mode, data->size());
+    blob += std::format("{} {:o} {}\n", fs::path(path).filename().string(), mode, data->size());
     blob += *data;
   }
   return blob;
 }
 
-auto UnpackFiles(std::string_view blob, const fs::path& dir, std::string_view stem) -> bool {
+auto UnpackFiles(std::string_view blob, const fs::path& dir) -> bool {
   while (!blob.empty()) {
     const size_t newline = blob.find('\n');
     if (newline == std::string_view::npos) {
@@ -115,7 +115,7 @@ auto UnpackFiles(std::string_view blob, const fs::path& dir, std::string_view st
     if (!mode || !size || *size > blob.size() - (newline + 1)) {
       return false;
     }
-    const fs::path out = dir / ReplaceAll(head.at(0), "@", stem);
+    const fs::path out = dir / head.at(0);
     if (!WriteFile(out, blob.substr(newline + 1, *size))) {
       return false;
     }
@@ -165,7 +165,7 @@ auto TakeNamedOption(std::span<const std::string> args, size_t& idx, RustInvocat
 }
 
 // -C/-Z/… style options, joined with their value ("-C" "opt=x" and "-Copt=x" both become
-// "-C=opt=x"). Metadata hashes only rename outputs, incremental state is not an input we see
+// "-C=opt=x"). Incremental state is not an input we see
 void TakeCodegenOption(std::span<const std::string> args, size_t& idx, RustInvocation& inv) {
   std::string full = args.at(idx);
   if (std::ranges::contains(kTwoTokenOptions, std::string_view(full)) && idx + 1 < args.size()) {
@@ -175,9 +175,10 @@ void TakeCodegenOption(std::span<const std::string> args, size_t& idx, RustInvoc
   }
   if (full.starts_with("-C=incremental=")) {
     inv.cacheable = false;
-  } else if (full.starts_with("-C=extra-filename=")) {
-    inv.extra_filename = full.substr(std::string_view("-C=extra-filename=").size());
-  } else if (!full.starts_with("-C=metadata=")) {
+  } else {
+    if (full.starts_with("-C=extra-filename=")) {
+      inv.extra_filename = full.substr(std::string_view("-C=extra-filename=").size());
+    }
     inv.links = inv.links || full == "--crate-type=bin" || full == "--crate-type=proc-macro" ||
                 full == "--crate-type=cdylib" || full == "--crate-type=dylib";
     inv.has_crate_type = inv.has_crate_type || full.starts_with("--crate-type=");
@@ -301,7 +302,7 @@ auto RunRustcMode(std::span<const std::string> args, const std::string& socket_p
   const Store& store = Store::Get();
   Hasher hasher;
   // bumped when what a key covers changes, so entries made under the old rules are not asked for
-  hasher.Field("rs-schema=8");
+  hasher.Field("rs-schema=10");
   // cargo may hand us a bare `rustc`: resolve on PATH first, or two toolchains share a key
   hasher.Field("rustc=" + store.ToolId(OnPath(rustc)));
   hasher.Field("stdlib=" + StdlibIds(cache, rustc, inv.sysroot));
@@ -326,7 +327,7 @@ auto RunRustcMode(std::span<const std::string> args, const std::string& socket_p
   const std::string missed = label + " " + (result_key ? "object-gone" : result_key.error());
   if (result_key) {
     const std::optional<std::string> blob = cache.Get(slot::Object(*result_key));
-    if (blob && UnpackFiles(*blob, inv.out_dir, inv.extra_filename)) {
+    if (blob && UnpackFiles(*blob, inv.out_dir)) {
       std::print(stderr, "{}", cache.Get(slot::Stderr(*result_key)).value_or(""));
       LogOutcome("rustc", Outcome::kHit, label, clock);
       return 0;
@@ -354,7 +355,7 @@ auto RunRustcMode(std::span<const std::string> args, const std::string& socket_p
   const Manifest manifest = BuildManifest(cache, request_key, info.inputs,
                                           fs::absolute(inv.source).lexically_normal().string(), {}, info.env);
   cache.Put(slot::Manifest(request_key), manifest.text);
-  cache.Put(slot::Object(manifest.result_key), PackFiles(info.outputs, inv.extra_filename));
+  cache.Put(slot::Object(manifest.result_key), PackFiles(info.outputs));
   cache.Put(slot::Stderr(manifest.result_key), run.stderr_text);
   LogOutcome("rustc", Outcome::kMissStored, missed, clock);
   return 0;
