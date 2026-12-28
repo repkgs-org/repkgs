@@ -39,7 +39,7 @@ package {
   # the tests compare exact compiler arguments, and jig adds one for each entry of this variable
   phases.replace."make.test" = {
     name = "test";
-    run = ''with-env {PKGS_PREFIX_MAP: ""} { x make test }'';
+    run = "PKGS_PREFIX_MAP= make test";
   };
   # a compiler driver: --version asks the compiler
   tests.version = false;
