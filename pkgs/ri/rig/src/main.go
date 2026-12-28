@@ -23,6 +23,7 @@ type loader struct {
 	// what each file loads, by the name that shell text has for it. nil: two files with one name
 	loads map[string]map[string]starlark.StringDict
 	st    *state
+	start string // the file that rig starts
 }
 
 type loaded struct {
@@ -132,6 +133,7 @@ func (l *loader) thread() *starlark.Thread {
 
 // script runs a file and then its function main. Text is the content of -c
 func (l *loader) script(file string, text *string) (err error) {
+	l.start = file
 	var vals starlark.StringDict
 	if text != nil {
 		vals, err = l.exec(file, *text, false)
@@ -148,7 +150,7 @@ func (l *loader) script(file string, text *string) (err error) {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: rig [--path DIR]... (FILE | -c TEXT) [ARG]...    run a file, then its function main\n       rig check FILE...    parse and resolve names, run nothing")
+	fmt.Fprintln(os.Stderr, "usage: rig [--path DIR]... (FILE | -c TEXT) [ARG]...    run a file, then its function main\n       rig build FILE    the same, for builder/main.star: load finds what is beside it\n       rig check FILE...    parse and resolve names, run nothing")
 	os.Exit(2)
 }
 
@@ -183,6 +185,13 @@ func main() {
 		}
 	}
 	l := newLoader(st)
+	// rig build DIR/main.star: the modules of a package load those of the builder by name
+	if len(args) > 0 && args[0] == "build" {
+		if len(args) != 2 {
+			usage()
+		}
+		args = []string{"--path", filepath.Dir(args[1]), args[1]}
+	}
 	for len(args) > 1 && args[0] == "--path" {
 		dir, err := filepath.Abs(args[1])
 		if err != nil {

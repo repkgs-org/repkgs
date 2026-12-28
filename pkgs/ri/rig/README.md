@@ -1,7 +1,8 @@
 # rig (working name)
 
 A small build language in place of nushell in repkgs: Starlark (go.starlark.net) with a small POSIX
-shell inside, in one static binary. Nothing in the set uses it yet.
+shell inside, in one static binary. The producers in `builder/fetch/*.star` run in it, all else is
+still nu.
 
 This file is the spec. `go test` runs its examples: `# ->` stands before the value or the output of a
 line, and `# error:` before a part of the message. What has the mark "not there yet" comes with the
@@ -14,7 +15,7 @@ ticket that the mark names, and its example runs from then on.
 | `rig FILE [ARG]...` | runs the file, then its function `main` when it has one. `args` has the arguments |
 | `rig -c TEXT [ARG]...` | the same with the text of a file |
 | `rig check FILE...` | reads each file and looks for wrong syntax and names that nobody defines. Runs nothing, and does not read what `load` names. A file with the name `check` runs as `rig ./check` |
-| `rig build` | not there yet: rig-builder. Builds a package: runs `builder/main.star` with the attributes of the derivation |
+| `rig build FILE` | builds a package: `rig FILE`, and `load("x.star")` finds what is beside `FILE`. nix/package.nix starts it with `builder/main.star`, which reads the attributes of the derivation |
 | `rig tool FILE [ARG]...` | not there yet: rig-tools. `rig FILE` with the module `@host`, for scripts of people |
 
 `--path DIR` before `FILE` or `-c` names a folder for `load`, as often as necessary. The exit code is 0, 1
@@ -83,7 +84,7 @@ named ones before `*list`. A value is a string, an int or a bool (`True` becomes
 is an error. `sh` works on a copy
 of the directory and the environment, so a `cd` or an `export` in it ends with it.
 
-`sh_ok` and `sh_result` answer for a command that failed. These are errors there too, because they are
+`sh_ok` and `sh_result` answer for a command that failed. A program for another cpu is one too, with exit code 126. These are errors there too, because they are
 faults of the script: wrong syntax, a variable that is not set, a glob without a match, an option that rig does not
 have, and `fail()` or another error in a Starlark function that the text calls.
 
@@ -112,15 +113,17 @@ sh_ok("example.broken")  # error: no way
 
 | Function | Result | Errors |
 | --- | --- | --- |
-| `read(path)` | the content as a string | the file cannot be read |
+| `read(path, [size])` | the content as a string, or only its first `size` bytes | the file cannot be read |
 | `write(path, text)` | `None`. Makes the file, or replaces its content. A new file has the mode 644 less the umask, an old one keeps its mode | the folder is not there |
 | `exists(path)` | if there is something. A link without a target does not exist | |
 | `mkdir(path)` | `None`. Makes the folder and those above it | a file is in the way |
 | `glob(pattern, [dirs = False])` | the files that match, sorted, or the folders. `*` and `?` stay in one folder, `**` is any depth, and names with a dot at the start match too. A result has no `./` and no `//`. No match gives `[]` | a folder cannot be read |
 | `which(name)` | the path of a program on `PATH`, or `None` | |
-| `beside(name)` | the full path of what is beside the file that calls it, for data that comes with a module. `beside(".")` is its folder. Not there yet for a module of a package, which is alone in the store: rig-builder | it is not there, or the text is from `-c` |
+| `beside(name)` | the full path of what is beside the file that calls it, for data that comes with a module. `beside(".")` is its folder. A module of a package has only the other `.star` files of the package beside it | it is not there, or the text is from `-c` |
 | `rig_exe()` | the path of rig, to start it again | |
-| `stat(path)` | not there yet: rig-builder. `struct(kind, mode, size, mtime)` | |
+| `stat(path)` | `struct(kind, mode, size, mtime)`, or `None` when nothing is there. It does not follow a link. `kind` is `file`, `dir`, `link` or `other`; `mtime` is a string for `touch -d @…`, with all its digits | the folder cannot be read |
+| `walk(dir)` | all that is below the folder, sorted, as a list of `struct(path, rel, kind, mode, size, target)`. It does not go into links; `target` is that of a link, or `""` | a folder cannot be read |
+| `realpath(path)` | the full path without links | it is not there |
 | `download(url, to)` | not there yet: rig-recipes. HTTP with redirects and a proxy, into a file | |
 
 `cp`, `mv`, `rm`, `ln`, `chmod` and `touch` have no function: they are commands inside of rig, so `sh` needs no
@@ -142,6 +145,13 @@ beside("hello.star") == beside(".") + "/hello.star"  # -> True
 beside("none.star")  # error: none.star
 which("no-such-program")  # -> None
 exists(rig_exe())  # -> True
+read("d/b.txt", 1) == read("d/b.txt")[:1]  # -> True
+sh("ln -s b.txt d/link; touch -d @7.5 d/b.txt; chmod 444 d/b.txt")
+(stat("d/link").kind, stat("d").kind, stat("d/none"))  # -> ("link", "dir", None)
+s = stat("d/b.txt")
+(s.kind, s.mode == 0o444, s.size, s.mtime)  # -> ("file", True, 2, "7.500000000")
+[(e.rel, e.kind, e.target) for e in walk("d")]  # -> [("b.txt", "file", ""), ("e", "dir", ""), ("e/a.txt", "file", ""), ("link", "link", "b.txt")]
+realpath("d/link").endswith("/d/b.txt")  # -> True
 ```
 
 ### Directory and environment
@@ -181,11 +191,16 @@ getenv("CC", None)  # -> None
 | `struct(name = value…)` | a value with these fields | |
 | `log(text)` | `None`. Writes a line to the log (stderr). `print` writes to the output | |
 | `set_build(c)` | `None`. Shell text gives `c` to each function whose first parameter is `c`. For `main.star`, in `main`: what the top level of a file sets does not reach `main` | |
-| `every(seconds, f)` | not there yet: rig-builder. Calls `f(last)` after each interval, in a thread of its own, until the build ends. `last` is what `f` gave before, at first `None`. An error of `f` goes to the log and ends the calls, not the build | |
-| `load_module(path)` | not there yet: rig-builder. Loads a file by a path that the script computes. Only for `main.star` and uptrack. A proposal: also for `repkgs options`, which loads each build system | |
+| `new_build(spec, systems, name = value…)` | the build `c`, see State. For `main.star` | |
+| `cpu_count()` | the number of processors | |
+| `every(seconds, f)` | `None`. Calls `f(last)` after each interval, in a thread of its own, until the build ends. `last` is what `f` gave before, at first `None`. An error of `f` goes to the log and ends the calls, not the build | |
+| `load_module(path)` | `load` for a path that the script computes. It gives a struct with all that the file has | another file than the one that rig starts calls it |
 
 ```python
 par(lambda n: n * n, [3, 1, 2])  # -> [9, 1, 4]
+cpu_count() > 0  # -> True
+every(3600, lambda last: last)  # -> None
+every(0, lambda last: last)  # error: no number of seconds
 seen = []
 par(seen.append, [1])  # error: frozen
 needs = {"app": ["b", "a"], "a": ["c"], "b": ["c"], "c": ["a"]}
@@ -207,13 +222,14 @@ loop(2)  # error: called recursively
 | `from_json(text)` | the value | it is no JSON |
 | `to_json(value, [indent = 0])` | the text. Dicts keep their order. `indent` is the number of spaces for each level | a key is no string, a string is no UTF-8, or JSON has no such value, as for `nan` and infinity |
 | `from_toml(text)` | a dict with its keys sorted. A date is a string with a time and without parts of a second: `2026-12-28` gives `"2026-12-28T00:00:00Z"` | it is no TOML |
+| `from_yaml(text)` | the value, with the keys of a dict sorted. A date is a string as in `from_toml`, and no text gives `None` | it is no YAML, a key is no string or comes twice, or it has more than one document |
 | `re_sub(pattern, repl, text)` | the text with each match replaced. `${1}` in `repl` is a group | the pattern is wrong |
 | `re_find(pattern, text)` | the first match and its groups as a tuple of strings, or `None`. A group without a match is `""` | the pattern is wrong |
+| `re_find_all(pattern, text)` | the list of all matches, each as `re_find` gives it. No match gives `[]` | the pattern is wrong |
 | `sha256(text)` | the hash of the bytes, in hex | |
 | `base64_to_hex(text)` | the bytes in hex | it is no base64 with `=` at the end |
-| `from_yaml(text)` | not there yet: rig-fetchers. The value | |
-| `from_xml(text)` | not there yet: rig-builder. `struct(tag, attrs, children)`; text is a string in `children` | |
-| `to_toml(value)` | not there yet: rig-builder. The text | |
+| `from_xml(text)` | the first element as `struct(tag, attrs, children)`. Text is a string in `children`; comments, prefixes of names and text of only spaces are lost | it is no XML |
+| `to_toml(value)` | the text of a dict, with its keys sorted | a key is no string, or TOML has no such value, as for `None` |
 | `cli(commands)` | not there yet: rig-repkgs. Subcommands, flags, `--help` and the exit code of a script for people | |
 
 The patterns are those of Go ([RE2](https://github.com/google/re2/wiki/Syntax)), without a look ahead or back.
@@ -229,9 +245,21 @@ to_json(sh_out("printf '\\377'"))  # error: no UTF-8
 from_json('{"a": 1.5}')["a"]  # -> 1.5
 from_json("{")  # error: json
 from_toml("b = 1\na = [2026-12-28]")  # -> {"a": ["2026-12-28T00:00:00Z"], "b": 1}
+from_yaml("b: [1, 1.5, ~]\na: {x: 'yes', y: true}")  # -> {"a": {"x": "yes", "y": True}, "b": [1, 1.5, None]}
+from_yaml("d: 2026-12-28")  # -> {"d": "2026-12-28T00:00:00Z"}
+from_yaml("a: 1\n---\nb: 1")  # error: more than one document
+from_yaml("1: a")  # error: a key is no string
+from_yaml("a: [")  # error: yaml
+x = from_xml("<a b='1'>\n <c>text</c> </a>")
+(x.tag, x.attrs, [(e.tag, e.children) for e in x.children])  # -> ("a", {"b": "1"}, [("c", ["text"])])
+from_xml("<a>")  # error: xml
+from_toml(to_toml({"b": {"c": [1, {"d": True}]}, "a": "x"}))  # -> {"a": "x", "b": {"c": [1, {"d": True}]}}
+to_toml({"a": None})  # error: toml: cannot write None
 re_sub("(?m)^v([0-9]+)", "${1}.0", "v1\nv2")  # -> "1.0\n2.0"
 re_find("lib([a-z]+)(x)?", "/libz.so")  # -> ("libz", "z", "")
 re_find("none", "text")  # -> None
+re_find_all("([a-z])=([0-9]?)", "a=1 b=")  # -> [("a=1", "a", "1"), ("b=", "b", "")]
+re_find_all("none", "text")  # -> []
 sha256("")[:8]  # -> "e3b0c442"
 base64_to_hex("AAH/")  # -> "0001ff"
 ```
@@ -300,7 +328,7 @@ and `command cp …` starts the program. All other names come from `PATH`.
 | `rm` | `-r` `-R` `-f` | `-f`: no error when a file is not there |
 | `ln` | `-s` `-f` `-n` | |
 | `chmod` | `-R` | a mode such as `755`, `u+w,go-w` or `a+rX`. `+x` leaves out what the umask forbids, as in dash. `-w` and `=r` without a letter before them are an error |
-| `touch` | `-d @SECONDS` | |
+| `touch` | `-d @SECONDS` | also with a fraction: `@7.5` |
 | `cat` | | files, or the input |
 | `echo` | `-n` | a `\` with a meaning in some shells is an error: use `printf` |
 | `printf` | | `%s %b %d %x %X %o %%`, with a width and flags, and escapes in the text. Another format is an error |
@@ -444,8 +472,7 @@ what the threads share. So does a pipe with a function in it.
 
 ### What a later phase sees
 
-`sh_phase` does the first line of this table, but it starts in the current directory: `main.star` does the `cd` before
-it. The rest is not there yet: rig-builder.
+`builder/main.star` does it. `sh_phase` is the first line of this table, but it starts in the current directory.
 
 | What runs | Where it starts | Its environment | Its directory |
 | --- | --- | --- | --- |
@@ -477,7 +504,7 @@ read("seen")  # -> "[/o]\n"
 
 ### The build `c`
 
-Not there yet: rig-builder. `c` is what `prepare` made. Its fields are those of `ctx` in `builder/core.nu`, with the same names:
+`c` is what `builder/prepare.star` made, with `new_build`:
 
 | Field | What it is |
 | --- | --- |
@@ -485,7 +512,7 @@ Not there yet: rig-builder. `c` is what `prepare` made. Its fields are those of 
 | `out`, `dest` | the output, and where the files go that become the output |
 | `src`, `build` | the source, and a folder for a build outside of it |
 | `deps`, `roots` | the dependencies, and the folders to search |
-| `platform` | the platform that the package is for |
+| `platform` | the platform that the package is for, a struct: `c.platform.os`, `c.platform.ext.exe`. All below that is as Nix gives it: `c.platform.osNames["cmake"]` |
 | `njobs`, `testsRun`, `cache` | the number of jobs, if tests run, and if there is a cache of the compiler |
 | `options` | one field for each build system in `uses`: `c.options.cargo.flags`. Another one is an error |
 
@@ -493,6 +520,16 @@ Not there yet: rig-builder. `c` is what `prepare` made. Its fields are those of 
 that `par` runs it is an error. `prepare` merges the table `OPTIONS` of each system with what the package
 gives. An unknown name or a wrong type stops the build before the first phase. The types are `list`,
 `record`, `string`, `bool` and `int`.
+
+```python
+c = new_build({"name": "x", "cargo": {"flags": ["-v"]}}, ["cargo"], out = "/o", njobs = 4)
+(c.out, c.njobs, c.spec["name"], c.options.cargo.flags)  # -> ("/o", 4, "x", ["-v"])
+c.options.cmake  # error: cmake
+c.set_spec("cargo.flags", [])
+(c.options.cargo.flags, c.spec["cargo"])  # -> ([], {"flags": []})
+c.set_spec("none.flags", [])  # error: the spec has no none
+par(lambda n: c.set_spec("name", n), ["y"])  # error: not in a function that par
+```
 
 ### Values from Nix
 

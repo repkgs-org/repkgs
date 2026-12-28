@@ -881,12 +881,13 @@ func (c *copier) keep(p string, fi fs.FileInfo) error {
 func cTouch(sh *shell, args []val) (int, error) {
 	now := time.Now()
 	if len(args) > 1 && args[0] == (val{"-d", true}) {
-		m := regexp.MustCompile(`^@([0-9]{1,12})$`).FindStringSubmatch(args[1].s)
+		m := regexp.MustCompile(`^@([0-9]{1,12})(?:\.([0-9]{1,9}))?$`).FindStringSubmatch(args[1].s)
 		if m == nil {
 			return -1, errors.New("-d has only the form @SECONDS in rig")
 		}
 		n, _ := strconv.ParseInt(m[1], 10, 64)
-		now, args = time.Unix(n, 0), args[2:]
+		ns, _ := strconv.ParseInt((m[2] + "000000000")[:9], 10, 64)
+		now, args = time.Unix(n, ns), args[2:]
 	}
 	_, names, err := fileOptions(args, "", nil)
 	if err != nil {

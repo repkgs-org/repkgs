@@ -182,6 +182,10 @@ func TestCalls(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		cases{v(`mkdir b; printf '#!/bin/sh\necho prog' > b/core.linklib; chmod +x b/core.linklib; cp b/core.linklib b/ld.lld; PATH="$PWD/b:$PATH"; ld.lld; command core.linklib; ./b/core.linklib; x=core.linklib; $x; core.linklib a`, `"prog\nprog\nprog\nprog\nliba.so"`)}.values(t)
 	}
+	// a path of Windows, such as one from getenv, has \
+	if runtime.GOOS == "windows" {
+		cases{{"mkdir('d')\nwrite('d/f', '')\nr = [glob('d\\\\*'), len(glob(getenv('PWD').replace('/', '\\\\') + '\\\\d\\\\*'))]", `[["d/f"], 1]`}}.values(t)
+	}
 	e := func(text, want string) struct{ src, want string } {
 		return struct{ src, want string }{loadCore + "sh('''" + text + "''')", want}
 	}

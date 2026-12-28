@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -759,10 +760,25 @@ func (sh *shell) program(args []val) (int, bool, error) {
 	case errors.As(err, &ee):
 		code, pipe := exitCode(ee)
 		return code, pipe && sh.io.unread(), nil
+	case isNoFormat(err) && isBinary(p):
+		// a program for another cpu or system: the script can ask for that, as in dash
+		fmt.Fprintf(sh.io.err, "%s: cannot execute binary file\n", p)
+		return 126, false, nil
 	case isNoFormat(err):
 		return -1, false, fmt.Errorf("%w (a script without #! ?)", err)
 	}
 	return -1, false, err
+}
+
+func isBinary(p string) bool {
+	f, err := os.Open(p)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 128)
+	n, _ := io.ReadFull(f, head)
+	return bytes.IndexByte(head[:n], 0) >= 0
 }
 
 // errPipe: a function stopped because nobody reads its output any more
