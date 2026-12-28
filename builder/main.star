@@ -11,7 +11,8 @@ MODULES = ["beam", "build-cache", "core", "exports", "implant", "names"]
 # the struct with the name of the file, or all of the file
 def _module(name, path):
     m = load_module(path)
-    return getattr(m, name, m)
+    own = getattr(m, name, None)
+    return own if type(own) == "struct" else m
 
 def _phase(c, p, modules, systems, workdir):
     inline = type(p) == "dict"
