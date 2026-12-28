@@ -1,6 +1,6 @@
 # Builder behaviour: every directory here is a test. Its test.nu runs under the seed's nu with
 # builder/ and lib/ on the include path and $env.fixtures set to the directory. A test.star runs
-# under rig with builder/ on --path. One with a
+# under rig with builder/ and lib/ on --path. One with a
 # package.nix is first built as out-of-tree package test-<name> ($env.pkg, $env.debug), so each test
 # needs only its own toolchain. `nix-build tests/builder -A <name>`, `repkgs test` for all.
 {
@@ -43,6 +43,8 @@ let
         args = [
           "--path"
           "${../../builder}"
+          "--path"
+          "${./lib}"
           "${dir}/test.star"
         ];
       }
