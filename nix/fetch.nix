@@ -10,27 +10,18 @@
 #
 {
   jig,
-  nu,
   rig,
+  seed, # bsdtar and ln for the producers
   system,
   cpu,
   sevenzip ? null,
 }:
 let
+  # fetch/ plus the helpers it loads from its parent. Build systems and the build pipeline stay
+  # out, so editing them does not refetch every lock
   producers = builtins.path {
     path = ../builder;
     name = "producers";
-    # fetch/ plus the helpers it imports from its parent. Build systems and the build pipeline stay
-    # out, so editing them does not refetch every lock
-    filter =
-      p: _:
-      builtins.match ".*/builder/(fetch(/.*\\.nu)?|sys-libs\\.(nu|json)|pep508\\.nu|glob\\.nu)" p != null;
-  };
-
-  # the producers in Starlark, apart from those in nu: a port of one reruns no other
-  starProducers = builtins.path {
-    path = ../builder;
-    name = "star-producers";
     filter =
       p: type:
       builtins.match ".*/builder/fetch(/.*)?" p != null
@@ -46,33 +37,25 @@ let
   dynamic' =
     drvName: script: env:
     let
-      language =
-        if builtins.match ".*\\.star" script != null then
-          {
-            inherit rig assemble;
-            builder = "${rig}/bin/rig";
-            args = [ "${starProducers}/${script}" ];
-            PATH = "${jig}/bin";
-          }
-        else
-          {
-            builder = "${nu}/bin/nu";
-            args = [ "${producers}/${script}" ];
-            PATH = "${jig}/bin:${nu}/bin";
-          };
       producer = derivation (
         {
           name = drvName;
-          inherit system;
-          seed = nu;
-          inherit jig;
+          inherit
+            system
+            seed
+            jig
+            rig
+            assemble
+            ;
+          builder = "${rig}/bin/rig";
+          args = [ "${producers}/${script}" ];
+          PATH = "${jig}/bin";
           requiredSystemFeatures = [ "builder-rpc-v0" ];
           preferLocalBuild = true;
           __contentAddressed = true;
           outputHashMode = "text";
           outputHashAlgo = "sha256";
         }
-        // language
         // env
       );
     in
@@ -233,7 +216,7 @@ in
   # license terms), so CI keeps it out of the public cache.
   windowsSdk =
     { manifest, arch }:
-    dynamic "windows-sdk-${arch}" "fetch/winsdk.nu" {
+    dynamic "windows-sdk-${arch}" "fetch/winsdk.star" {
       inherit manifest arch;
       sevenzip = "${sevenzip}";
       sevenzip_drv = sevenzip.drvPath;

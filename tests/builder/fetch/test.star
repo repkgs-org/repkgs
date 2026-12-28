@@ -9,6 +9,7 @@ load("fetch/dyn-drv.star", "json_file", "parse_sri", "uniq_by", "url_path")
 load("fetch/gems.star", "checksums")
 load("fetch/go.star", "go_sum", "proxy_case")
 load("fetch/hex.star", "mix_lock", "rebar_lock")
+load("fetch/msi.star", "cabinets", "install_paths", "table")
 load("fetch/npm-registry.star", "split_id", "tarball_url")
 load("fetch/npm.star", "relock", "remote_entries")
 load("fetch/pypi.star", "choose_artefact", "runtime_closure", "url_decode")
@@ -189,6 +190,55 @@ def test_python():
     check("pypi: neither is an error", not attempt(choice, [], sdist = False).ok)
     check("pypi: url_decode", url_decode("t-2.1%2Bcpu-x%2by.whl") == "t-2.1+cpu-x+y.whl")
 
+# the tables of a small .msi, as 7zz unpacks them: strings are indexes into a pool, columns come one
+# after the other, and an integer has its highest bit turned over
+def test_msi():
+    texts = []
+
+    def le(number, width):
+        return [number >> (8 * i) & 0xff for i in range(width)]
+
+    def string(text):
+        if text == None:
+            return le(0, 2)
+        if text not in texts:
+            texts.append(text)
+        return le(texts.index(text) + 1, 2)
+
+    def save(name, bytes):
+        octal = "".join(["\\0" + ("00%o" % b)[-3:] for b in bytes])
+        sh_out("printf %b $octal >$file", file = "msi/!" + name)
+
+    def integer(number):
+        return le(number + 0x8000, 2)
+
+    def save_table(name, columns, rows):
+        save(name, [b for i in range(len(columns)) for r in rows for b in (integer(r[i]) if type(r[i]) == "int" else string(r[i]))])
+        return [(name, i + 1, c, 0x502 if c == "Sequence" else 0xd48) for i, c in enumerate(columns)]
+
+    mkdir("msi")
+    long = "x" * 70000  # its length needs more than two bytes
+    columns = save_table("Directory", ["Directory", "Directory_Parent", "DefaultDir"], [
+        ("ROOT", None, "SourceDir"),
+        ("KITS", "ROOT", "WK|Windows Kits:src"),
+        ("HERE", "KITS", "."),
+        ("INC", "HERE", "Include"),
+    ])
+    columns += save_table("Component", ["Component", "Directory_"], [("c1", "INC"), ("c2", "ROOT")])
+    columns += save_table("File", ["File", "Component_", "FileName", "Sequence"], [("f1", "c1", "A~1.H|Aa.h", 1), ("f2", "c2", long, 2)])
+    columns += save_table("Media", ["Cabinet"], [("a.cab",), (None,)])
+    save("_Columns", [b for i in range(4) for c in columns for b in (integer(c[i]) if type(c[i]) == "int" else string(c[i]))])
+    pool = le(1252, 4)
+    for t in texts:
+        pool += le(0, 2) + le(1, 2) + le(len(t), 4) if len(t) > 0xffff else le(len(t), 2) + le(1, 2)
+    save("_StringPool", pool)
+    write("msi/!_StringData", "".join(texts))
+
+    check("msi: integers and strings", [(f["File"], f["Sequence"]) for f in table("msi", "File")] == [("f1", 1), ("f2", 2)])
+    check("msi: cabinets", cabinets("msi") == ["a.cab"])
+    check("msi: no such table", table("msi", "Other") == [])
+    check("msi: install paths", install_paths("msi") == {"f1": "Windows Kits/Include/Aa.h", "f2": long})
+
 def test_layout():
     top = getenv("PWD")
     mkdir("in/c-1/bin")
@@ -222,5 +272,6 @@ def main():
     test_npm_registry()
     test_conditions()
     test_python()
+    test_msi()
     test_layout()
     mkdir(getenv("out"))

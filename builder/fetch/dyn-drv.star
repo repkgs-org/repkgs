@@ -1,6 +1,5 @@
 # Shared by the dynamic-derivation producers (its siblings in fetch/): they run under builder-rpc-v0 and
 # write derivations through `jig nix-store` (worker protocol) instead of fetching anything themselves.
-# The producers that are still nu use dyn-drv.nu.
 
 # add a derivation to the store, returns its .drv path
 def add_drv(name, drv, refs):
@@ -32,6 +31,11 @@ def fetchurls(rows):
     )
     return [r | dict(drv = m["drv"], out = m["out"]) for r, m in zip(rows, made)]
 
+# the path of a file in fetch/, and the store path that has it
+def sibling(script):
+    path = beside(script)
+    return path, path.removesuffix("/fetch/" + script)
+
 # a second producer stage, for locks whose hashes pin metadata that in turn pins the files (jsr):
 # `script` (a sibling of this file) runs exactly like the first stage (same environment plus
 # `stage_attrs`, the path of a JSON file with `attrs`) once `inputs` (.drv paths) are built. What
@@ -40,8 +44,7 @@ def stage(name, script, attrs, inputs):
     drv_name = name + ".drv"
     attrs_file = sh_out("printf %s $json | jig nix-store add-text $name-attrs.json", json = to_json(attrs))
     env = {n: getenv(n) for n in ("system", "seed", "jig", "rig", "assemble", "PATH")}
-    path = beside(script)
-    producers = path.removesuffix("/fetch/" + script)  # the store path
+    path, producers = sibling(script)
     srcs = [env["seed"], env["jig"], env["rig"], env["assemble"], producers, attrs_file]
     drv = dict(
         name = drv_name,
@@ -68,29 +71,32 @@ def stage(name, script, attrs, inputs):
 # rig runs assemble.star to lay out `layout` (the entries are described there). `inputs` are the .drv
 # paths whose outputs `layout` refers to, `srcs` store paths it refers to that are no derivation
 # outputs. nix/fetch.nix gives the paths seed, rig and assemble.
-def collect(name, layout, inputs, srcs = []):
+# `script`: a sibling of this file to run instead, with `attrs` as structured attrs, for outputs that
+# are not a plain layout (winsdk-assemble.star unpacks msi and vsix)
+def collect(name, layout, inputs, srcs = [], script = None, attrs = {}):
     seed, rig, assemble = getenv("seed"), getenv("rig"), getenv("assemble")
-    srcs = [seed, rig, assemble] + srcs
+    path, store_path = sibling(script) if script else (assemble, assemble)
+    srcs = [seed, rig, store_path] + srcs
     attrs = dict(
         name = name,
         system = getenv("system"),
         outputs = ["out"],
         seed = seed,
         layout = layout,
-    )
+    ) | attrs
     drv = dict(
         name = name,
         system = getenv("system"),
         builder = rig + "/bin/rig",
-        args = [assemble],
+        args = [path],
         outputs = {"out": {"hashAlgo": "r:sha256"}},
         inputDrvs = {d: ["out"] for d in inputs},
         inputSrcs = srcs,
         env = {"__json": to_json(attrs)},
     )
-    path = add_drv(name, drv, srcs + inputs)
-    log("%s: %d entries, %d inputs -> %s" % (name, len(layout), len(inputs), path))
-    sh("jig nix-store submit $path out")
+    drv = add_drv(name, drv, srcs + inputs)
+    log("%s: %d entries, %d inputs -> %s" % (name, len(layout), len(inputs), drv))
+    sh("jig nix-store submit $drv out")
 
 # JSON text for a `write` entry
 def json_file(to, value):
