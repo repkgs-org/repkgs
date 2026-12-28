@@ -95,6 +95,7 @@ let
   package = import ./package.nix {
     platform = plat;
     nu = bootstrap.seed;
+    inherit rig;
     inherit lib;
     # `prebuilt = true` patches upstream ELFs with it (builder/implant.nu)
     relocTools = [ buildPkgs.formatelf ];

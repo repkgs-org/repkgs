@@ -11,6 +11,7 @@
   baseTools,
   relocTools,
   nu,
+  rig,
   # overrides applied to a spec before validation: name -> spec -> spec (nix/overrides.nix)
   edit,
   # [pin] sys in sources.toml names packages of the set
@@ -50,6 +51,15 @@ let
     # no package loads the lock-file producers. Those in nu that a .star file replaced stay in fetch/
     # until the builder moves to rig: this path has them, so to remove one rebuilds the whole set
     filter = p: _: builtins.match ".*\\.star" p == null;
+  };
+  # TRANSITION: packages in $RIG_PKGS build with rig, all others with nu
+  rigNames = filter isString (builtins.split " " (builtins.getEnv "RIG_PKGS"));
+  starTree = builtins.path {
+    path = ../builder;
+    name = "builder";
+    # the lock-file producers in fetch/ have a path of their own (nix/fetch.nix)
+    filter =
+      p: t: (t == "directory" && baseNameOf p != "fetch") || match ".*\\.(star|json|cmake|ts)" p != null;
   };
   reserved = [
     "name"
@@ -508,6 +518,35 @@ let
   ]
   ++ map (u: "use ${tree}/${buildSystems.${u}.module}") uses
   ++ map (m: "use ${storeModule m}") modules;
+  viaRig = elem name rigNames;
+  # a module of the package can load the other .star files beside it
+  starModules = listToAttrs (
+    map (m: {
+      name = m;
+      value = "${
+        builtins.path {
+          path = dir;
+          name = "module";
+          filter =
+            p: _:
+            match ".*\\.star" p != null
+            && !elem (baseNameOf p) [
+              "update.star"
+              "bootstrap.star"
+            ];
+        }
+      }/${m}.star";
+    }) modules
+  );
+  rigAttrs = {
+    builder = "${rig}/bin/rig";
+    args = [
+      "build"
+      "${starTree}/main.star"
+    ];
+    seed = nu;
+    modules = starModules;
+  };
   # each build system's OPTIONS table for prepare.nu to merge the spec over
   systemsArg = "{${join ", " (map (u: "${u}: $" + u + ".OPTIONS") uses)}}";
   # Build-system phases use their workdir; inline phases use the first system's (or src).
@@ -606,8 +645,8 @@ let
         "debug"
       ]
       ++ (if separate then [ "tree" ] else [ ]);
-      args = nuArgs ++ [ script ];
     }
+    // (if viaRig then rigAttrs else { args = nuArgs ++ [ script ]; })
   );
   testsDrv = derivation (
     common
@@ -619,8 +658,8 @@ let
         base = baseTools.full;
       };
       package = drv.out;
-      args = nuArgs ++ [ testScript ];
     }
+    // (if viaRig then rigAttrs // { inherit (drv) tree; } else { args = nuArgs ++ [ testScript ]; })
   );
 in
 assert checks;
