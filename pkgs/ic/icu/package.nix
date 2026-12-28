@@ -11,7 +11,7 @@ package {
   autotools.flags = [
     "--disable-icu-config"
   ]
-  # icu.nu cross-buildroot makes that directory. /build is the sandbox's build dir on every Linux Nix
+  # icu.star cross_buildroot makes that directory. /build is the sandbox's build dir on every Linux Nix
   ++ on platform.cross [ "--with-cross-build=/build/native-icu" ]
   # without it mh-darwin's install_name is a bare file name, which dyld looks up in the cwd
   ++ on (platform.os == "macos") [ "--enable-rpath" ];

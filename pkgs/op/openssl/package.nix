@@ -27,13 +27,7 @@ package {
     "install_man_docs" # not install_docs: the HTML copy of the same pages
   ];
   make.installFlags = [ "OPENSSLDIR=$(prefix)/etc/ssl" ];
-  # c_rehash is a perl script: perl would become a runtime dependency
-  phases.after."make.install" = [
-    {
-      name = "no-c_rehash";
-      run = "rm ($c.out)/bin/c_rehash";
-    }
-  ];
+  remove = [ "bin/c_rehash" ]; # a perl script: perl would become a runtime dependency
   tests.run = false;
   buildDependencies = [ buildPkgs.perl ] ++ on (platform.abi == "msvc") [ buildPkgs.nasm ];
   tests.version = "version";
