@@ -1,7 +1,6 @@
 # Producer for fetch.cargoVendor { source }: reads Cargo.lock from the source and emits one
 # builtin:fetchurl per registry crate (hash = the lock's checksum, so no hash of ours) plus a
 # cargo-vendor derivation unpacking them into the layout [source.vendored] wants.
-# vendor-layout in cargo.nu is the same function for pypi-vendor.nu: a change goes into both.
 load("./dyn-drv.star", "collect", "fetchurls", "json_file")
 
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"

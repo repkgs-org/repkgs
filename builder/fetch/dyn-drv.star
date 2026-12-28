@@ -66,10 +66,11 @@ def stage(name, script, attrs, inputs):
 
 # The collecting derivation, submitted as this producer's output: a floating-CA derivation in which
 # rig runs assemble.star to lay out `layout` (the entries are described there). `inputs` are the .drv
-# paths whose outputs `layout` refers to. nix/fetch.nix gives the paths seed, rig and assemble.
-def collect(name, layout, inputs):
+# paths whose outputs `layout` refers to, `srcs` store paths it refers to that are no derivation
+# outputs. nix/fetch.nix gives the paths seed, rig and assemble.
+def collect(name, layout, inputs, srcs = []):
     seed, rig, assemble = getenv("seed"), getenv("rig"), getenv("assemble")
-    srcs = [seed, rig, assemble]
+    srcs = [seed, rig, assemble] + srcs
     attrs = dict(
         name = name,
         system = getenv("system"),

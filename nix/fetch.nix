@@ -34,7 +34,8 @@ let
     filter =
       p: type:
       builtins.match ".*/builder/fetch(/.*)?" p != null
-      && (type == "directory" || builtins.match ".*\\.star" p != null);
+      && (type == "directory" || builtins.match ".*\\.star" p != null)
+      || builtins.match ".*/builder/(sys-libs\\.(star|json)|pep508\\.star|conditions\\.star)" p != null;
   };
   # what the collecting derivation runs, for itself: a changed producer unpacks nothing again
   assemble = builtins.path {
@@ -154,11 +155,11 @@ in
       extras ? [ ],
       groups ? [ ], # PEP 735 dependency groups of the project
       prefer ? "wheel", # or "sdist": which artefact when the lock has both
-      sdist ? [ ], # names always built from sdist (plus sys-libs.nu's and tool.uv.no-binary-package)
+      sdist ? [ ], # names always built from sdist (plus sys-libs.json's and tool.uv.no-binary-package)
       git ? [ ], # { name, path } for the lock's git sources, fetched by the caller (nix/python.nix)
       environ ? "{}", # JSON PEP 508 marker environment overrides
     }:
-    twoStage "python-deps" "fetch/pypi.nu" {
+    twoStage "python-deps" "fetch/pypi.star" {
       inherit
         source
         root

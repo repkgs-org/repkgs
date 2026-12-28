@@ -1,4 +1,5 @@
 # builder/fetch/*.star: what the producers refuse, and the layout of the derivation that they write
+load("conditions.star", "parse_condition")
 load("fetch/assemble.star", assemble = "main")
 load("fetch/bun.star", "lock_entries", "read_jsonc")
 load("fetch/cargo.star", "vendor_layout")
@@ -10,7 +11,9 @@ load("fetch/go.star", "go_sum", "proxy_case")
 load("fetch/hex.star", "mix_lock", "rebar_lock")
 load("fetch/npm-registry.star", "split_id", "tarball_url")
 load("fetch/npm.star", "relock", "remote_entries")
+load("fetch/pypi.star", "choose_artefact", "runtime_closure", "url_decode")
 load("fetch/yarn.star", "mirror_name", "parse_lock")
+load("pep508.star", "evaluate")
 
 cd(mktemp("-d"))
 
@@ -98,6 +101,94 @@ def test_npm_registry():
     rows = jsr_modules(dict(name = "@o/p", version = "1"), meta)
     check("deno: only files of the module graph", [(r["url"], r["sha256"]) for r in rows] == [("https://jsr.io/@o/p/1/a.ts", "ab")])
 
+def test_conditions():
+    T, F = True, False
+    for tokens, value, next in [
+        ([T, "or", F, "and", F], T, 5),
+        (["(", T, "or", F, ")", "and", F], F, 7),
+        (["not", F, "and", F], F, 4),
+        (["not", "(", F, "or", "(", "not", T, ")", ")"], T, 9),
+        (["not", "not", T], T, 3),
+        ([F, "or", "not", "(", T, "and", F, ")"], T, 8),
+        ([T, ")", F], T, 1),
+        ([T, F], T, 1),
+    ]:
+        c = parse_condition(tokens)
+        check("condition %s" % tokens, (c.value, c.next) == (value, next))
+    for tokens in ([], ["not"], ["(", T], [T, "or"], ["(", ")"], ["and", T]):
+        check("condition %s is an error" % tokens, not attempt(parse_condition, tokens).ok)
+
+def test_python():
+    # PEP 508 markers as uv writes them
+    py = dict(python_full_version = "3.14.7", python_version = "3.14", sys_platform = "linux", implementation_cap = "CPython", extra = "")
+    for marker, value in [
+        ("python_full_version == '3.14.*'", True),
+        ("python_full_version != '3.14.*' and sys_platform == 'linux'", False),
+        ("python_full_version == '3.13.*'", False),
+        ("python_version < '3.10' or sys_platform == 'linux'", True),
+        ("python_version >= '3.9'", True),
+        ("python_full_version ~= '3.14.2'", True),
+        ("python_full_version ~= '3.13.2'", False),
+        ("python_version == '3.14.0'", True),
+        ("sys_platform in 'linux darwin' and 'win' not in sys_platform", True),
+        ("platform_python_implementation == 'CPython'", True),
+        ("not (extra == 'x' or sys_platform == 'win32')", True),
+        ("sys_platform > 'a'", False),
+    ]:
+        check("pep508: " + marker, evaluate(marker, py) == value)
+    for marker in (
+        "platform_version == 'x' or sys_platform == 'linux'",
+        "sys_platform ==",
+        "sys_platform 'linux'",
+        "(sys_platform == 'linux'",
+        "sys_platform == 'linux')",
+        "sys_platform == 'linux' extra == ''",
+    ):
+        check("pep508: an error: " + marker, not attempt(evaluate, marker, py).ok)
+
+    # uv.lock forks: two numpy entries, ours is the one whose resolution-markers hold
+    def package(name, version, *needs, **fields):
+        return dict(name = name, version = version, dependencies = list(needs)) | fields
+
+    six = {"name": "six", "marker": "python_version < '3'"}
+    lock = [
+        package("app", "0", dict(name = "numpy"), six, dict(name = "x"), dict(name = "x", extra = ["e"])),
+        package("numpy", "2.0.2", **{"resolution-markers": ["python_full_version < '3.10'"]}),
+        package("numpy", "2.2.6", dict(name = "pinned", version = "2"), **{"resolution-markers": ["python_full_version >= '3.10'"]}),
+        package("pinned", "1"),
+        package("pinned", "2", dict(name = "numpy")),
+        package("six", "1"),
+        package("x", "1", **{"optional-dependencies": {"e": [dict(name = "late")]}}),
+        package("late", "1"),
+    ]
+    needed = runtime_closure(lock, lock[0], [], py)
+    check(
+        "pypi: fork by resolution-markers, edge version pin, false marker dropped, an extra that comes later",
+        [(p["name"], p["version"]) for p in needed] == [("numpy", "2.2.6"), ("x", "1"), ("pinned", "2"), ("late", "1")],
+    )
+
+    # main() puts the groups of the project into its dependencies: a marker can be only there
+    group = [dict(name = "late", marker = "python_version >= '3.12'"), dict(name = "x", marker = "python_version < '3.12'")]
+    project = lock[0] | {"dev-dependencies": {"dev": group}}
+    needed = runtime_closure([project] + lock[1:], project | dict(dependencies = group), [], py)
+    check("pypi: the marker of a group", [p["name"] for p in needed] == ["late"])
+
+    # which artefact, for cp314 on x86_64
+    def choice(wheels, force = False, prefer = False, sdist = True):
+        p = dict(name = "p", version = "1", source = dict(registry = "r"), wheels = [dict(url = "https://h/p-1-%s.whl" % w) for w in wheels])
+        kind, artefact = choose_artefact(p | (dict(sdist = dict(url = "s")) if sdist else {}), force, prefer, "3.14.7", "x86_64")
+        return artefact["url"].removeprefix("https://h/p-1-").removesuffix(".whl")
+
+    manylinux = "manylinux_2_17_x86_64.manylinux2014_x86_64"
+    exact, abi3, pure = "cp314-cp314-" + manylinux, "cp39-abi3-" + manylinux, "py2.py3-none-any"
+    check("pypi: exact before abi3", choice([abi3, exact]) == exact)
+    check("pypi: pure first", choice([exact, pure]) == pure)
+    check("pypi: no wheel for us", choice(["cp314-cp314t-" + manylinux, "cp315-abi3-" + manylinux, "cp314-cp314-musllinux_1_2_x86_64", "cp314-cp314-win_amd64"]) == "s")
+    check("pypi: a forced sdist, but not for a pure wheel", (choice([exact], force = True), choice([pure], force = True)) == ("s", pure))
+    check("pypi: sdist preferred", choice([pure], prefer = True) == "s")
+    check("pypi: neither is an error", not attempt(choice, [], sdist = False).ok)
+    check("pypi: url_decode", url_decode("t-2.1%2Bcpu-x%2by.whl") == "t-2.1+cpu-x+y.whl")
+
 def test_layout():
     top = getenv("PWD")
     mkdir("in/c-1/bin")
@@ -129,5 +220,7 @@ def test_layout():
 def main():
     test_locks()
     test_npm_registry()
+    test_conditions()
+    test_python()
     test_layout()
     mkdir(getenv("out"))
