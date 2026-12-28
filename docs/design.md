@@ -139,7 +139,7 @@ reference scanner work unchanged.
 | upstream binaries | `prebuilt = true`: formatelf implants the same stub and RUNPATH |
 | scripts, wrappers | `launch`: `bin/foo` hardlink + `bin/.foo.launch` record with `{root}` placeholders. No shebang patching, no makeWrapper |
 | glibc data, pkg-config, cmake | relative to `libc.so.6` (one patch), `${pcfiledir}`, native. `.la` deleted |
-| exported environment | `exports.json` values with `{root}` |
+| exported environment | `nix-support/exports.json` values with `{root}` |
 | compiled-in prefix | built under a scratch prefix that finish moves, leftovers are an error; reloc.h patch (openssl providers) |
 
 The build never sees its store path: `$out` is `$NIX_BUILD_TOP/prefix`, finish makes what it
@@ -179,7 +179,7 @@ phases.after."cmake.install" = [ { name = "x"; run = "<nu>"; } ]; # edits, or th
 phases = [ "foo.gen" "cmake.build" ];                 # foo.<phase> lives in foo.nu beside package.nix
 ```
 
-- **Dependencies contribute data, never behaviour.** Each output has an `exports.json`
+- **Dependencies contribute data, never behaviour.** Each output has a `nix-support/exports.json`
   (include/lib/pkg-config dirs, env, propagation). `prepare` renders the closure into flags jig
   injects and search paths. Nothing a dependency ships runs in your build.
 - **Two dependency lists.** `buildDependencies` (build machine, on `PATH`) and `dependencies`

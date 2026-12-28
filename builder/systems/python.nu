@@ -80,7 +80,8 @@ export def install []: nothing -> nothing {
   }
   # an import needs the imports below it: whoever depends on (or runs) this module gets our
   # dependencies' site-packages too. finish merges this into the final exports.json
-  {propagate: (attrs).dependencies} | to json | save -f $"($c.out)/exports.json"
+  mkdir $"($c.out)/nix-support"
+  {propagate: (attrs).dependencies} | to json | save -f (exports-file $c.out)
 }
 
 # runs after install: imports from $out, not from the source tree

@@ -7,6 +7,9 @@
 package {
   name = "sqlite";
   uses = [ "make" ]; # autosetup, not autoconf
+  # 9b4db0094: (a, b) NOT IN with a DESC index gave a row too many. New in 3.54, fixed in 3.55.0:
+  # remove it at the next update of sqlite
+  patches = [ ./upstream-not-in-desc-index.patch ];
   # what distributions ship and dependents test for (dbmate: fts5, nodejs: session, column-metadata)
   make.configureFlags = [
     "--enable-all"
