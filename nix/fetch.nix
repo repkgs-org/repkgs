@@ -105,7 +105,7 @@ in
       root ? ".",
       lockFile ? null,
     }:
-    dynamic "npm-deps" "fetch/npm.nu" {
+    dynamic "npm-deps" "fetch/npm.star" {
       inherit source root;
       lockFile = if lockFile == null then "" else lockFile;
     };
@@ -124,7 +124,7 @@ in
       source,
       root ? ".",
     }:
-    dynamic "yarn-deps" "fetch/yarn.nu" { inherit source root; };
+    dynamic "yarn-deps" "fetch/yarn.star" { inherit source root; };
 
   # bun.lock -> { p/<name>@<version>/ (unpacked), index.json }; builder/systems/bun.nu links them into
   # $BUN_INSTALL_CACHE_DIR under the names bun expects.
@@ -181,19 +181,19 @@ in
       root ? ".",
       lockFile ? null,
     }:
-    dynamic "gems" "fetch/gems.nu" {
+    dynamic "gems" "fetch/gems.star" {
       inherit source root;
       lockFile = if lockFile == null then "" else lockFile;
       gemPlatform = "${cpu}-linux";
     };
 
-  # mix.lock or rebar.lock -> packages/hexpm/<name>-<version>.tar (builder/fetch/hex.nu)
+  # mix.lock or rebar.lock -> packages/hexpm/<name>-<version>.tar (builder/fetch/hex.star)
   hexDeps =
     {
       source,
       root ? ".",
     }:
-    dynamic "hex-deps" "fetch/hex.nu" { inherit source root; };
+    dynamic "hex-deps" "fetch/hex.star" { inherit source root; };
 
   # go.sum -> a GOPROXY=file:// tree (builder/systems/go.nu builds -mod=mod against it, offline). go.sum's
   # h1: hashes are not file hashes, so .mod/.zip sha256s come from `locks` (this repo's
@@ -204,7 +204,7 @@ in
     {
       locks ? ../locks/hackage.toml,
     }:
-    dynamic "hackage-set" "fetch/hackage.nu" { inherit locks; };
+    dynamic "hackage-set" "fetch/hackage.star" { inherit locks; };
 
   # locks/luarocks.toml -> a rocks server directory (.src.rock files + manifest) for luarocks.nu
   luaRocksSet =
@@ -212,7 +212,7 @@ in
       lua,
       locks ? ../locks/luarocks.toml,
     }:
-    dynamic "luarocks-set" "fetch/luarocks.nu" {
+    dynamic "luarocks-set" "fetch/luarocks.star" {
       inherit locks;
       luaVersion = lua.version;
     };
@@ -223,7 +223,7 @@ in
       root ? ".",
       locks ? ../locks/go.toml,
     }:
-    dynamic "go-modules" "fetch/go.nu" {
+    dynamic "go-modules" "fetch/go.star" {
       inherit source root locks;
     };
 

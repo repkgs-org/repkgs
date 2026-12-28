@@ -47,7 +47,8 @@ let
   tree = builtins.path {
     path = ../builder;
     name = "build";
-    # no package loads the lock-file producers in Starlark
+    # no package loads the lock-file producers. Those in nu that a .star file replaced stay in fetch/
+    # until the builder moves to rig: this path has them, so to remove one rebuilds the whole set
     filter = p: _: builtins.match ".*\\.star" p == null;
   };
   reserved = [

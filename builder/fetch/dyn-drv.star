@@ -62,3 +62,22 @@ def collect(name, layout, inputs):
 # JSON text for a `write` entry
 def json_file(to, value):
     return dict(write = to_json(value, indent = 2), to = to)
+
+# the first row for each value of the field `key`, in the order of the rows
+def uniq_by(rows, key):
+    first = {}
+    for r in rows:
+        first.setdefault(r[key], r)
+    return first.values()
+
+# "https://host/a/b.tgz?x#y" -> "/a/b.tgz"
+def url_path(url):
+    return re_find("^[a-z+]+://[^/?#]*([^?#]*)", url)[1]
+
+# the lines of a lock file, also of one with \r\n
+def lines(text):
+    return text.replace("\r\n", "\n").splitlines()
+
+# the lock file of the project: `lockFile` when nix/fetch.nix gives one, else `name` in root
+def lock_path(name):
+    return getenv("lockFile", "") or "/".join([getenv("source"), getenv("root"), name])
