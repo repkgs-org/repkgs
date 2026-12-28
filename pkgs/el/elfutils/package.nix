@@ -10,7 +10,6 @@ package {
   name = "elfutils";
   # argp and obstack are glibc's, and the sources use them unconditionally
   platforms.libc = [ "glibc" ];
-  patches = [ ./iovec.patch ];
   uses = [ "autotools" ];
   autotools.flags = [
     "--disable-debuginfod"
@@ -69,10 +68,12 @@ package {
     "eu-unstrip"
   ];
   # Expected failures with an LLVM toolchain; an XPASS fails the build, so a fix shows up:
-  #  - elflint --gnu-ld checks GNU ld output and rejects lld's (".relro_padding has wrong type:
-  #    expected RELR, is NOBITS"); the strip and reverse-sections tests run elflint on the result
+  #  - elflint --gnu-ld expects the layout of GNU ld. lld puts all entries of .gnu.version_r before
+  #    their auxiliary entries ("has invalid offset to next entry"); the strip and
+  #    reverse-sections tests run elflint on the result
   #  - arsymtest runs `$NM -s` (GNU nm's armap flag); llvm-nm's -s takes two arguments
-  #  - backtrace-data: the unwind stops at start_thread ("data: no main")
+  #  - backtrace-data takes the start of a mapping minus its file offset for the load address. With
+  #    lld the text segment has another offset than address, so the test looks up a wrong function
   autotools.testTarget = [
     "check"
     "XFAIL_TESTS=run-elflint-self.sh run-strip-strmerge.sh run-reverse-sections-self.sh run-arsymtest.sh run-backtrace-data.sh"
