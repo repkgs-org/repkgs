@@ -1,6 +1,6 @@
 [hackage]
-"Cabal" = { cabal = "sha256-SJMQMmUm+XC3so8F9ty67rEdNwyG+lAbJCMpzodfLlE=", rev = "0", src = "sha256-ZBvbT/0ECvKcXZbZ0sCABupniagukSJIqr5c5TM03O4=", version = "3.18.1.0" }
-"Cabal-syntax" = { cabal = "sha256-eJeQzB81VKZc+U1gMKKF+h9HcuUQaTTht800AmrNAiA=", rev = "0", src = "sha256-URm92HgXRcSnWM3SiqYuQaY+i+bsxeQcSboZfJKnqkg=", version = "3.18.1.0" }
+"Cabal" = { cabal = "sha256-Ev8iNzmk0yI3RJJREtFHNUkWJhxHi95jn7SXgg8yaNM=", rev = "0", src = "sha256-DalIYI9r1rN6HNNZkAaKw5DjsZKEFndBN1ckTMP/ef8=", version = "3.18.2.0" }
+"Cabal-syntax" = { cabal = "sha256-j3QwpBeWstabWXNImZo4JELxXRE+SKYE7VNpoQvEKkU=", rev = "0", src = "sha256-yRrZBxXgJLOqRWASv1OlKQCkRyVmhDvN00lq77I2GNI=", version = "3.18.2.0" }
 "Diff" = { cabal = "sha256-OdVfnYblSTm3z0Q/s6OXDZg0EHPf2n1Sz6m8ZWLxOdk=", rev = "0", src = "sha256-zX4m09Xr9/LBp1Ja6+JR+8v/7ipjYttjS0viO541TYU=", version = "1.0.2" }
 "Glob" = { cabal = "sha256-3S3b7K6PhOj0ystbhWkBoZwlzqoR8lJdPuiNA0rLAIE=", rev = "3", src = "sha256-avZyrIQn01y9QtZBQtwoj+qyZvC+ktrjxpbohg2Bc8A=", version = "0.10.2" }
 "HTTP" = { cabal = "sha256-TPA2KFl//C83YOPaJd7hFqZM/qJgE9ddw4bJiuzqX24=", rev = "1", src = "sha256-0qM7woEyfY8gr+4YKHwuP5I/DNhrrEDcuhIMo9IBT5s=", version = "4000.5.0" }
