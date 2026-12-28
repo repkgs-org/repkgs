@@ -4,8 +4,8 @@ purl = 'pkg:generic/linux?url=https://kernel.org/releases.json&regex=linux-(\d+\
 [[source]]
 key = "default"
 url = "https://cdn.kernel.org/pub/linux/kernel/v{major}.x/linux-{version}.tar.xz"
-hash = "sha256-8JeHxPMBWcX3rjYN9lYkAarpWnyqvDckH+AsUABoxzM="
+hash = "sha256-rtoKXWwzS0pGB7WWTVugHdR+Jg78olI8S15EK4oiJdA="
 
 [pin]
-version = "7.2.4"
-date = "2026-09-06"
+version = "7.4"
+date = "2026-12-20"
