@@ -191,6 +191,10 @@ def fix_shebangs(dir, njobs = 4, undo = False):
 
     # installers drop the x bit, so undo looks at all files
     dir = getenv("PWD") if dir == "." else dir
+
+    # no folder, nothing to do: a package without dependencies has no node_modules
+    if not exists(dir):
+        return
     files = [dir] if stat(dir).kind == "file" else [
         e.path
         for e in walk(dir)
