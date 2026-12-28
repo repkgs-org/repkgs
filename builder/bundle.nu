@@ -37,7 +37,7 @@ def main []: nothing -> nothing {
   let closure = ($attrs.closure | get path | where { $in != $src })
   ^cp -r $src $out
   ^chmod -R u+w $out
-  rm -f $"($out)/exports.json"
+  rm -rf $"($out)/nix-support"
   rm -rf $"($out)/lib/debug"
 
   # launchers: bin/x -> launch, bin/.x the program, bin/.x.launch the record

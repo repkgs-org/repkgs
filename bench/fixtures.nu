@@ -30,8 +30,9 @@ export def dep-store [store: path, n: int = 60, fanout: int = 2]: nothing -> lis
     for l in [a b c] { "" | save -f $"($p)/lib/lib($l)($i).so" }
     "" | save -f $"($p)/lib/pkgconfig/dep($i).pc"
     mkdir $"($p)/lib/cmake/Dep($i)"; "" | save -f $"($p)/lib/cmake/Dep($i)/Dep($i)Config.cmake"
+    mkdir $"($p)/nix-support"
     let propagate = (1..$fanout | each {|k| $i + $k } | where $it < $n | each {|j| do $name $j })
-    {env: {$"DEP($i)_HOME": "{root}/share"}, propagate: $propagate} | to json | save -f $"($p)/exports.json"
+    {env: {$"DEP($i)_HOME": "{root}/share"}, propagate: $propagate} | to json | save -f $"($p)/nix-support/exports.json"
   }
   0..<$n | each {|i| do $name $i }
 }

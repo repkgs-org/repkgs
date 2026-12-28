@@ -1,0 +1,20 @@
+Goes with upstream-ca-same-scratch-path.patch, and goes away with it. Without the build sandbox,
+`--check` and a failed build leave $out at the scratch path. A floating output now always builds at
+that same path, so the next build found the old files and failed. Delete them first, as nix does
+for a redirected output. Not reported upstream yet.
+
+--- a/src/libstore/unix/build/unix-derivation-builder.cc
++++ b/src/libstore/unix/build/unix-derivation-builder.cc
+@@ -318,8 +318,11 @@
+         inputRewrites[hashPlaceholder(outputName)] = store->printStorePath(scratchPath);
+ 
+         /* Additional tasks if we know the final path a priori. */
+-        if (!status.known || floating)
++        if (!status.known || floating) {
++            /* A `--check` or a failed build without a sandbox leaves its output here. */
++            deletePath(store->toRealPath(scratchPath));
+             continue;
++        }
+         auto fixedFinalPath = status.known->path;
+ 
+         /* Additional tasks if the final and scratch are both known and

@@ -23,7 +23,7 @@ export def --env main [
   mkdir (attrs).outputs.debug
   relocate $c $inv
   write-exports $c.out $c.spec $c.platform $c.deps
-  note exports (open --raw $"($c.out)/exports.json" | from json | to json -r)
+  note exports (open --raw (exports-file $c.out) | from json | to json -r)
   cd $env.NIX_BUILD_TOP
   to-store $c.out $c.dest $inv
   version-check ($c | update out $c.dest)
