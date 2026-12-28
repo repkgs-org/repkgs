@@ -95,6 +95,15 @@ pkgs.treefmt.withConfig {
         command = "${import ./pkgs/ji/jig/tidy.nix { inherit pkgs llvm; }}/bin/jig-tidy";
         includes = [ "pkgs/*/*/src/*.cc" ];
       };
+      # no -lint=fix: it removes a load that only shell text uses
+      starlark = {
+        command = "${pkgs.buildifier}/bin/buildifier";
+        options = [
+          "-mode=fix"
+          "-lint=off"
+        ];
+        includes = [ "*.star" ];
+      };
       python = {
         command = "${pkgs.ruff}/bin/ruff";
         options = [ "format" ];

@@ -1,7 +1,7 @@
 # Lock-file driven dependency fetchers (upstream tarballs themselves come from sources.toml).
 #
-# Each is a dynamic derivation: a small producer (builder/fetch/*.nu, run under builder-rpc-v0
-# with `jig nix-store`) reads the lock file out of `source`, writes one builtin:fetchurl derivation
+# Each is a dynamic derivation: a small producer (builder/fetch/, run under builder-rpc-v0 with
+# `jig nix-store`) reads the lock file out of `source`, writes one builtin:fetchurl derivation
 # per artefact using the hash the lock already carries, plus a derivation assembling them, and
 # submits that .drv as its output. The caller gets `builtins.outputOf` it: Nix downloads, caches
 # and verifies per file, nothing is hashed by us, no lock file is copied into this repo. Needs
@@ -11,6 +11,7 @@
 {
   jig,
   nu,
+  rig,
   system,
   cpu,
   sevenzip ? null,
@@ -23,27 +24,54 @@ let
     # out, so editing them does not refetch every lock
     filter =
       p: _:
-      builtins.match ".*/builder/(fetch(/.*)?|sys-libs\\.(nu|json)|pep508\\.nu|glob\\.nu)" p != null;
+      builtins.match ".*/builder/(fetch(/.*\\.nu)?|sys-libs\\.(nu|json)|pep508\\.nu|glob\\.nu)" p != null;
+  };
+
+  # the producers in Starlark, apart from those in nu: a port of one reruns no other
+  starProducers = builtins.path {
+    path = ../builder;
+    name = "star-producers";
+    filter =
+      p: type:
+      builtins.match ".*/builder/fetch(/.*)?" p != null
+      && (type == "directory" || builtins.match ".*\\.star" p != null);
+  };
+  # what the collecting derivation runs, for itself: a changed producer unpacks nothing again
+  assemble = builtins.path {
+    path = ../builder/fetch/assemble.star;
+    name = "assemble.star";
   };
 
   dynamic' =
     drvName: script: env:
     let
+      language =
+        if builtins.match ".*\\.star" script != null then
+          {
+            inherit rig assemble;
+            builder = "${rig}/bin/rig";
+            args = [ "${starProducers}/${script}" ];
+            PATH = "${jig}/bin";
+          }
+        else
+          {
+            builder = "${nu}/bin/nu";
+            args = [ "${producers}/${script}" ];
+            PATH = "${jig}/bin:${nu}/bin";
+          };
       producer = derivation (
         {
           name = drvName;
           inherit system;
           seed = nu;
           inherit jig;
-          builder = "${nu}/bin/nu";
-          args = [ "${producers}/${script}" ];
-          PATH = "${jig}/bin:${nu}/bin";
           requiredSystemFeatures = [ "builder-rpc-v0" ];
           preferLocalBuild = true;
           __contentAddressed = true;
           outputHashMode = "text";
           outputHashAlgo = "sha256";
         }
+        // language
         // env
       );
     in
@@ -64,7 +92,7 @@ in
     {
       source,
     }:
-    dynamic "cargo-vendor" "fetch/cargo.nu" {
+    dynamic "cargo-vendor" "fetch/cargo.star" {
       inherit source;
     };
 

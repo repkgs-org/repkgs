@@ -47,6 +47,8 @@ let
   tree = builtins.path {
     path = ../builder;
     name = "build";
+    # no package loads the lock-file producers in Starlark
+    filter = p: _: builtins.match ".*\\.star" p == null;
   };
   reserved = [
     "name"
@@ -71,6 +73,7 @@ let
     "debug"
     "install"
     "links"
+    "remove"
     "completions"
   ];
 

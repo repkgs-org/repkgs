@@ -117,11 +117,17 @@ let
     inherit toolchain lib;
   };
 
+  # from its source with the upstream Go: the set has no Go yet when its first fetcher runs
+  rig = import ../pkgs/ri/rig/build.nix {
+    inherit system;
+    inherit (bootstrap) seed;
+  };
+
   fetch = import ./fetch.nix {
     inherit (bootstrap.stage0) jig;
     sevenzip = buildPkgs."7zip";
     nu = bootstrap.seed;
-    inherit system;
+    inherit rig system;
     inherit (plat) cpu;
   };
 
@@ -255,7 +261,12 @@ in
     else
       self
   );
-  inherit bootstrap buildSystems toolchain;
+  inherit
+    bootstrap
+    buildSystems
+    rig
+    toolchain
+    ;
   # a dev shell from this set's packages (nix/mk-shell.nix): mkShell carries the set's cc
   # wrapper, mkShellNoCC does not
   inherit mkShell;

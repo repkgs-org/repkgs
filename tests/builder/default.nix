@@ -1,5 +1,6 @@
 # Builder behaviour: every directory here is a test. Its test.nu runs under the seed's nu with
-# builder/ and lib/ on the include path and $env.fixtures set to the directory. One with a
+# builder/ and lib/ on the include path and $env.fixtures set to the directory. A test.star runs
+# under rig with builder/ on --path. One with a
 # package.nix is first built as out-of-tree package test-<name> ($env.pkg, $env.debug), so each test
 # needs only its own toolchain. `nix-build tests/builder -A <name>`, `repkgs test` for all.
 {
@@ -33,6 +34,28 @@ let
     );
   };
   seed = set.bootstrap.seed;
+  runner =
+    dir:
+    if pathExists (dir + "/test.star") then
+      {
+        inherit seed;
+        builder = "${set.rig}/bin/rig";
+        args = [
+          "--path"
+          "${../../builder}"
+          "${dir}/test.star"
+        ];
+      }
+    else
+      {
+        builder = "${seed}/bin/nu";
+        # nu separates include dirs with \x1e
+        args = [
+          "--no-config-file"
+          "--include-path=${../../builder}${builtins.fromJSON "\"\\u001e\""}${./lib}"
+          "${dir}/test.nu"
+        ];
+      };
 in
 mapAttrs (
   name: dir:
@@ -43,16 +66,11 @@ mapAttrs (
       __contentAddressed = true;
       outputHashMode = "recursive";
       outputHashAlgo = "sha256";
+      inherit seed;
       PATH = "${seed}/bin";
       fixtures = dir;
-      builder = "${seed}/bin/nu";
-      # nu separates include dirs with \x1e
-      args = [
-        "--no-config-file"
-        "--include-path=${../../builder}${builtins.fromJSON "\"\\u001e\""}${./lib}"
-        "${dir}/test.nu"
-      ];
     }
+    // runner dir
     // (
       if isPackage name then
         rec {
