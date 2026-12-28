@@ -6,6 +6,6 @@ use purl.nu *
 export def resolve [pkg: record]: nothing -> table {
   datasource versions (purl parse $pkg.upstream.purl) | each {|c|
     let v = ($c.tag | str replace "jdk-" "")
-    $c | merge {version: $v, path: ($c.tag | str replace "+" "%2B"), file: ($v | str replace -ar "[.+]" "_")}
+    $c | merge {version: $v, path: ($c.tag | str replace "+" "%2B"), file: ($v | str replace "+" "_")}
   }
 }
