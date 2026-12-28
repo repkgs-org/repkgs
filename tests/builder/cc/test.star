@@ -1,0 +1,13 @@
+load("checks.star", "done", "expect", "has_debug", "has_section")
+
+pkg = getenv("pkg")
+has_debug("bin/hello")
+has_debug("lib/libhello.so")
+expect("static archive lost its DWARF", not has_section("lib/libhello.a", ".debug_info"))
+expect("upstream ELF untouched", has_section("lib/upstream.so", ".debug_info"))
+expect("install map copies a directory", exists(pkg + "/share/data/file"))
+expect("absolute self symlink made relative", readlink(pkg + "/lib/libabs.so") == "libhello.so")
+expect("copied dependency library left alone, already split", has_section("lib/libcopied.so", ".gnu_debuglink"))
+expect("copied dependency library keeps a RUNPATH that reaches libc", "sysroot" in sh_out("readelf -d $f", f = pkg + "/lib/libcopied.so"))
+expect(".la removed", not exists(pkg + "/lib/libhello.la"))
+done()

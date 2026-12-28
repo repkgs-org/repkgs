@@ -10,9 +10,9 @@ package {
     {
       name = "build";
       run = ''
-        mkdir $"($c.out)/bin" $"($c.out)/libexec"
-        x cc hello.c -o $"($c.out)/bin/hello"
-        x cc exec-as.c -o $"($c.out)/libexec/exec-as"
+        mkdir -p $out/bin $out/libexec
+        cc hello.c -o $out/bin/hello
+        cc exec-as.c -o $out/libexec/exec-as
       '';
     }
   ];
