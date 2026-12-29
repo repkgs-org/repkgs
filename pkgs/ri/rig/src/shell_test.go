@@ -80,9 +80,13 @@ func inRig(t *testing.T, dir, text string, vars map[string]string) (string, erro
 
 func needDash(t *testing.T) string {
 	t.Helper()
+	// for a system whose dash or coreutils are not the ones that rig follows
+	if os.Getenv("RIG_NO_DASH") != "" {
+		t.Skip("RIG_NO_DASH")
+	}
 	p, err := exec.LookPath("dash")
 	if err != nil {
-		if os.Getenv("RIG_NO_DASH") == "" && runtime.GOOS == "linux" {
+		if runtime.GOOS == "linux" {
 			t.Fatal("no dash on PATH (RIG_NO_DASH=1 skips the comparison)")
 		}
 		t.Skip("no dash")
