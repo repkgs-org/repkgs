@@ -2,7 +2,7 @@
 # libz.tbd or Foo.framework). Recorded in an installed *Config.cmake or .pc that path names this
 # build's sysroot for every dependent. The linker finds -lm / -framework Foo in whichever sysroot
 # is current, so hand that back instead. Injected through CMAKE_PROJECT_TOP_LEVEL_INCLUDES by
-# builder/systems/cmake.nu with -DPKGS_SYSROOT.
+# builder/systems/cmake.star with -DPKGS_SYSROOT.
 function(find_library var)
   _find_library(${var} ${ARGN})
   set(lib "${${var}}")

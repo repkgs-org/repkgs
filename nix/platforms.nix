@@ -2,14 +2,14 @@
 # dependent fields (clangTarget/gnuTriple/rustTriple, dynamic linker name) and `binfmt` (elf | macho | coff), which is what
 # decides linker flavour, PIC, crt objects, interp/RUNPATH and whether launchers apply.
 # `march` ends up in every cc invocation via jig.json, on linux with `cf`, the cpu's control-flow
-# hardening. `hardening` is the cpu's verdict on builder/hardening.nu names it cannot take.
+# hardening. `hardening` is the cpu's verdict on builder/hardening.star names it cannot take.
 # `names`: what other ecosystems call the cpu (kernel ARCH=, GOARCH, rust triple prefix, meson
 # cpu_family, qemu-user binary, gyp/V8 dest-cpu, apple's clang arch) where it differs from ours,
 # and `osNames` the same for the os (cmake CMAKE_SYSTEM_NAME, meson system and kernel, GOOS,
 # gyp/node --dest-os).
 let
   # file name pieces per binary format (and import library convention). Versioned shared
-  # library names order differently per format: `shlib` / `linklib` in builder/core.nu
+  # library names order differently per format: `shlib` / `linklib` in builder/core.star
   extFor = binfmt: libc: {
     exe = if binfmt == "coff" then ".exe" else "";
     shared =

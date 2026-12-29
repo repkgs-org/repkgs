@@ -1,4 +1,4 @@
-# The Hex client as a mix archive under lib/archives (builder/systems/mix.nu: MIX_ARCHIVES)
+# The Hex client as a mix archive under lib/archives (builder/systems/mix.star: MIX_ARCHIVES)
 {
   package,
   buildPkgs,

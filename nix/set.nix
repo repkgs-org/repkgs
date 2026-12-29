@@ -30,7 +30,7 @@ let
     cross = platform != system;
     buildRustTriple = (platforms.forSystem system "glibc").rustTriple;
     buildTriple = (platforms.forSystem system "glibc").gnuTriple;
-    # its address cap is $QEMU_RESERVED_VA (builder/prepare.nu), build systems want one word here
+    # its address cap is $QEMU_RESERVED_VA (builder/prepare.star), build systems want one word here
     emulator =
       if cross && os == "linux" then
         [ "${buildPkgs.qemu}/bin/qemu-${stage.platform.names.qemu}" ]
@@ -94,10 +94,10 @@ let
 
   package = import ./package.nix {
     platform = plat;
-    nu = bootstrap.seed;
+    inherit (bootstrap) seed;
     inherit rig;
     inherit lib;
-    # `prebuilt = true` patches upstream ELFs with it (builder/implant.nu)
+    # `prebuilt = true` patches upstream ELFs with it (builder/implant.star)
     relocTools = [ buildPkgs.formatelf ];
     inherit
       toolchain
@@ -274,7 +274,6 @@ in
   mkShellNoCC = args: mkShell (args // { cc = false; });
   bundle = import ./bundle.nix {
     inherit rig;
-    nu = bootstrap.seed;
     tools = [ buildPkgs.formatelf ] ++ baseTools.bootstrap;
     tree = ../builder;
   };
