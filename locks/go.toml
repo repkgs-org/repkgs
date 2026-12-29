@@ -185,6 +185,7 @@
 "dmitri.shuralyov.com/gpu/mtl@v0.0.0-20190408044501-666a987793e9" = { mod = "sha256-+sTF2PaC+eyXchsvyf1TBiqxcLLSt/q4/8EK4YOhlR4=" }
 "filippo.io/edwards25519@v1.2.0" = { mod = "sha256-dJLHZ9w2G4bpaTPKF5DUksL3w2jD7A4A4QUO3a17qn0=", zip = "sha256-mPLTypuI2qAxsPsvtSG36jhq8f7WG29EWiC+9/o4HBc=" }
 "github.com/BurntSushi/toml@v0.3.1" = { mod = "sha256-KAIbQYClnDmTYHqVsY4jDdC8a+pSQv/o6ou/tPT3tNc=" }
+"github.com/BurntSushi/toml@v1.6.0" = { mod = "sha256-RdeLgFcZmbaiWNoPIWc9o55rUBNJwDOkrNFpQ3QR1zM=", zip = "sha256-AfA9bD9L/uEIvaMgJAe1SsDClbgwKhMVUS8SrAUBH9g=" }
 "github.com/BurntSushi/xgb@v0.0.0-20160522181843-27f122750802" = { mod = "sha256-luveICsJL29NHzkwvAfPGKVpmZjd6lG5T+hYETspqNg=" }
 "github.com/ClickHouse/ch-go@v0.71.0" = { mod = "sha256-UBMOLtHVJkbBpFcKNKIMAcrZDkY0Z2ckOUGBJ+0wxJU=", zip = "sha256-tXF+pPnzYN+sGWN73mgQcqLHDFonnw+fhIQGzdbFlJs=" }
 "github.com/ClickHouse/ch-go@v0.74.0" = { mod = "sha256-xJ1mJX5gI2TIZ9HR29aE2+tQlriJr07mBjG1fgczoIo=", zip = "sha256-8A+54/JpqcLO5ijMilUAlUaMTMtERphu0dqfYMp30EA=" }
@@ -661,6 +662,7 @@
 "go.opentelemetry.io/proto/otlp@v0.7.0" = { mod = "sha256-TRmnT/vVpzXXjXH7vjeM1+iXpQdloNIYpwHE6O1pRUo=" }
 "go.opentelemetry.io/proto/otlp@v1.10.0" = { mod = "sha256-8UBxP6E31PWsYYLfyfFZgztVxxXBWXOJ3VvRG1yaYiE=", zip = "sha256-GZJ4ND+aZpUwIyeGAThNvJ9CiWwuBYG/vWW9XwRKmmY=" }
 "go.opentelemetry.io/proto/otlp@v1.11.0" = { mod = "sha256-HGTFdYvBZyH47g8UBb5ozEZCUt4x8S66cruKcyKP5yA=", zip = "sha256-eQuY1HLnCVUR+n/t3QTh2FvYRCJuA7pIK9QQXvIhfgk=" }
+"go.starlark.net@v0.0.0-20261221180255-43101ead1d42" = { mod = "sha256-gMeNfkppEPwo+RRcCF9wccPgh3Q6P4YN3jHLC55DvVA=", zip = "sha256-dmWV3vkW0mjAcG1kNsfTI7JBoLVBedoqZAE5uD/hkdo=" }
 "go.uber.org/goleak@v1.3.0" = { mod = "sha256-PxXcY1Sq6P5C08vRMCMHMdXGquaqZRympz9MZGzaj+w=", zip = "sha256-cO3vDOfYMNmS8CTlJ/00UgabiE+UoneHpxi9aN1iBwI=" }
 "go.uber.org/multierr@v1.11.0" = { mod = "sha256-WKMN3nMKuldXZxXZCEF3T2NEqHn+xWM6LGazfsMMEfA=", zip = "sha256-Ikm10v3OYfbuZhpnnYVSWZrwhKdhy7yHHad2Qb3c4MM=" }
 "go.yaml.in/yaml/v2@v2.4.3" = { mod = "sha256-1B/qCsng33FUnvHyy/3t00t3yrqDPeuSve/bNGQeNL0=", zip = "sha256-uswaye1gC+LfWPiLiNXBtvZHNSb6QGn2FUn2S4Gwn0E=" }
@@ -893,6 +895,7 @@
 "golang.org/x/sys@v0.0.0-20220728004956-3c1f35247d10" = { mod = "sha256-8DMzMJb+GY8xUd7tk/LeunTlC7/nc5E0BFvDt85KUCQ=" }
 "golang.org/x/sys@v0.0.0-20221013171732-95e765b1cc43" = { mod = "sha256-8DMzMJb+GY8xUd7tk/LeunTlC7/nc5E0BFvDt85KUCQ=" }
 "golang.org/x/sys@v0.35.0" = { mod = "sha256-9n4+GPTAjmCn6Acmqza2kf3Opbga4caW/2TK9Ri8/j0=", zip = "sha256-3DwgYRFoqqj9oNcZmb4aUiKgule8dnyXilkOQf8u3jU=" }
+"golang.org/x/sys@v0.42.0" = { mod = "sha256-V/Q5PqGNVEahI2OzXCOmFthD+hZpxxIacKK8OpZ31mU=", zip = "sha256-md8K2QGD3ryAruC3SJZIV0xrqgwc9do3qvWRzy4tQmo=" }
 "golang.org/x/sys@v0.45.0" = { mod = "sha256-V/Q5PqGNVEahI2OzXCOmFthD+hZpxxIacKK8OpZ31mU=", zip = "sha256-5RwciARbTtvkitgQEiExOB/1Qcie29l++DPtZlO1nmo=" }
 "golang.org/x/sys@v0.46.0" = { mod = "sha256-V/Q5PqGNVEahI2OzXCOmFthD+hZpxxIacKK8OpZ31mU=", zip = "sha256-NtyDtrxYhNJgzb2dCeWXse7WTRXf3DdMpuMa75nVM9c=" }
 "golang.org/x/sys@v0.48.0" = { mod = "sha256-lSL0yYBtHCZYbqgPpWKSkpvSlYZecZgZJ/UplsaxyDE=", zip = "sha256-OkfgZDG6HiTVsqyjp84x/RP6/zTfPl2OY/EF/50MF4Y=" }

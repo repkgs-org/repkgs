@@ -5,6 +5,7 @@
 }:
 package {
   name = "go-bootstrap";
+  # the archive-* keys are the same downloads, not unpacked: pkgs/ri/rig/build.nix has no nu
   source = "${platform.os}-${platform.cpu}";
   # static binaries, nothing to implant: "ldso" just skips debug split and fixup without pulling in formatelf (and thereby rust)
   prebuilt = "ldso";
