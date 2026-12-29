@@ -4,7 +4,7 @@
 #   name (version[-platform]) sha256=<hex>
 # per gem. Pure-ruby gems and those prebuilt for our platform become builtin:fetchurl derivations
 # from rubygems.org. Output: { vendor/cache/*.gem, Gemfile.lock }, which is what
-# `bundle install --local` reads (builder/bundler.nu). `lockFile` is for upstreams that commit
+# `bundle install --local` reads (builder/bundler.star). `lockFile` is for upstreams that commit
 # no Gemfile.lock.
 load("./dyn-drv.star", "collect", "fetchurls", "lines", "lock_path")
 

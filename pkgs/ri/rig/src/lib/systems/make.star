@@ -1,4 +1,4 @@
-# Port of builder/systems/make.nu. `c` is the build: c.out, c.src, c.njobs, c.platform, c.options.
+# Port of builder/systems/make.star. `c` is the build: c.out, c.src, c.njobs, c.platform, c.options.
 OPTIONS = dict(
     flags = dict(
         default = [],

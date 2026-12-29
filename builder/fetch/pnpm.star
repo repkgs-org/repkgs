@@ -2,7 +2,7 @@
 # under `packages:` as `name@version` with `resolution.integrity` (SRI); the tarball URL is the
 # registry's canonical one unless `resolution.tarball` says otherwise. Each becomes a
 # builtin:fetchurl fixed by that hash, laid out as a registry mirror (registry/<url path>) that
-# pnpm.nu installs from with registry=file:/… --offline: pnpm derives the same paths from the lock.
+# pnpm.star installs from with registry=file:/… --offline: pnpm derives the same paths from the lock.
 load("./dyn-drv.star", "collect", "fetchurls", "lock_path", "uniq_by", "url_path")
 load("./npm-registry.star", "split_id", "tarball_url")
 

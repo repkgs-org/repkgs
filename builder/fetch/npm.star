@@ -1,7 +1,7 @@
 # Producer for fetch.npmDeps { source, root?, lockFile? }: every registry package in a
 # package-lock.json (v2/v3) has `resolved` (tarball URL) and `integrity` (SRI), so each becomes a
 # builtin:fetchurl fixed by that very hash. The collector writes a package-lock.json whose
-# `resolved` point at the store tarballs; npm.nu drops it in and `npm ci --offline` verifies
+# `resolved` point at the store tarballs; npm.star drops it in and `npm ci --offline` verifies
 # integrity itself.
 load("./dyn-drv.star", "collect", "fetchurls", "json_file", "lock_path", "uniq_by", "url_path")
 
