@@ -34,7 +34,7 @@ derivation {
   outputHashMode = "recursive";
   outputHashAlgo = "sha256";
   PATH = "${seed}/bin";
-  builder = "${seed}/bin/nu";
+  builder = "${(import (import ../nix/nixpkgs.nix) { inherit system; }).nushell}/bin/nu";
   args = [
     "--no-config-file"
     "--include-path=${tree}/pkgs/up/uptrack/src${builtins.fromJSON "\"\\u001e\""}${./builder/lib}"

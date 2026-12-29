@@ -25,7 +25,8 @@ def main [
   if (^gh release view $tag -R $repo | complete).exit_code != 0 {
     ^gh release create $tag -R $repo --title $tag --notes $"pkgs bootstrap seed ($version | first), built by pkgs/se/seed/build.nix"
   }
-  ^gh release upload $tag -R $repo --clobber ...($built | get file)
+  # no --clobber: older commits pin the files of a release. A new seed needs a new number in build.nix
+  ^gh release upload $tag -R $repo ...($built | get file)
 
   let cur = (open $toml)
   let sources = ($built | each {|b| {

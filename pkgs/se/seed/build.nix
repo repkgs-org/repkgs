@@ -102,9 +102,8 @@ let
     dontFixup = true;
   };
 
-  nu = ps.nushell.override { additionalFeatures = _p: [ ]; };
   bsdtar = ps.libarchive;
-  # nu has no ln/chmod/readlink and configure scripts need expr/tr/sed/... before anything is built
+  # recipes and configure scripts need ln, chmod, expr, tr … before anything is built
   toybox = ps.toybox.overrideAttrs (_o: {
     configurePhase = "cp ${../../to/toybox/toybox.config} .config; chmod +w .config; make oldconfig </dev/null >/dev/null";
   });
@@ -164,14 +163,14 @@ let
       find $out -name __pycache__ -prune -exec rm -rf {} +
       ${pkgs.lib.optionalString (
         !cross
-      ) ''$out/bin/python3 -c "import sys, os, re, json, subprocess, argparse"''}
+      ) ''$out/bin/python3 -B -c "import sys, os, re, json, subprocess, argparse"''}
     '';
     dontFixup = true;
   };
 
-  seed = pkgs.runCommand "seed-4-${system}" { } ''
+  seed = pkgs.runCommand "seed-5-${system}" { } ''
     mkdir -p $out/bin $out/lib $out/share
-    cp ${nu}/bin/nu ${bsdtar}/bin/bsdtar ${toybox}/bin/toybox ${dash}/bin/dash $out/bin/
+    cp ${bsdtar}/bin/bsdtar ${toybox}/bin/toybox ${dash}/bin/dash $out/bin/
     ln -s dash $out/bin/sh
     ${pkgs.lib.concatStringsSep "\n" (
       pkgs.lib.mapAttrsToList (n: p: "cp ${p}/bin/${n} $out/bin/") tools
@@ -193,7 +192,7 @@ let
     cp -a ${llvm}/bin/. $out/bin/
     cp -a ${llvm}/lib/clang $out/lib/
     chmod -R u+w $out
-    ${pkgs.llvmPackages.llvm}/bin/llvm-strip $out/bin/nu $out/bin/bsdtar $out/bin/toybox $out/bin/dash $out/bin/python3 ${
+    ${pkgs.llvmPackages.llvm}/bin/llvm-strip $out/bin/bsdtar $out/bin/toybox $out/bin/dash $out/bin/python3 ${
       toString (map (n: "$out/bin/${n}") (builtins.attrNames tools))
     }
     ${pkgs.nukeReferences}/bin/nuke-refs $out/bin/*
@@ -209,7 +208,6 @@ in
 {
   inherit
     llvm
-    nu
     bsdtar
     toybox
     dash
