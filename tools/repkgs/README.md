@@ -1,7 +1,7 @@
 # repkgs
 
 The command line for working on the package set. With direnv it is on PATH; otherwise
-`tools/repkgs/repkgs`. Every subcommand has `--help`, and `--for <platform>` where a platform
+`tools/repkgs/repkgs`, with `rig` on PATH (`nix-shell`). Every subcommand has `--help`, and `--for <platform>` where a platform
 makes sense (`aarch64-linux`, `aarch64-macos`, `x86_64-windows-msvc`, …).
 
 ## Everyday
@@ -14,7 +14,7 @@ $ repkgs test                         # the builder's own tests, after editing b
 $ repkgs log jq                       # the last build log
 $ repkgs info jq                      # version, platforms, build systems, features (--json)
 $ repkgs list --for riscv64-linux --unsupported   # what a platform lacks and why
-$ repkgs options cmake                # every cmake.* a package.nix may set, with defaults
+$ repkgs options cmake                # every cmake.* a package.nix may set, with defaults, as JSON
 $ repkgs fmt                          # treefmt
 ```
 
@@ -77,8 +77,13 @@ $ repkgs seed …                       # rebuild and upload the bootstrap seed
 $ repkgs bootstrap ghc riscv64-linux  # cross-build a -bootstrap package's binary and upload it
 ```
 
+## Wrapped commands
+
+`update`, `seed`, `bootstrap` and `fmt` give all their arguments on, also `--help`, and end with the exit
+code of their program (`repkgs update check` gives 10 when something is outdated).
+
 ## Files
 
-`repkgs` is the entry point, `nix.nu` what all subcommands share (nix flags, eval helpers, cache
-socket), `dev.nu` is `repkgs dev`. Comments in dev.nu explain how it starts the derivation's own
+`repkgs` is the entry point, `nix.star` what all subcommands share (nix flags, eval helpers, cache
+socket), `dev.star` is `repkgs dev`. Comments in dev.star explain how it starts the derivation's own
 builder and resolves content-addressed inputs.
