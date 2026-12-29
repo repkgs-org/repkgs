@@ -7,13 +7,15 @@
   platform,
   sources,
 }:
-package {
-  name = "rust-bootstrap";
-  source = "rustc-${platform.cpu}";
-  env.components = toString [
+let
+  components = [
     (sources.fetch "cargo-${platform.cpu}")
     (sources.fetch "rust-std-${platform.cpu}")
   ];
+in
+package {
+  name = "rust-bootstrap";
+  source = "rustc-${platform.cpu}";
   prebuilt = "ldso";
   dependencies = [
     pkgs.zlib
@@ -22,18 +24,19 @@ package {
   phases = [
     {
       name = "install";
+      vars.components = map toString components;
       run = ''
-        for d in (["."] ++ ($env.components | split row " ")) {
-          x sh $"($d)/install.sh" $"--prefix=($c.out)" --disable-ldconfig
-        }
-        rm -rf $"($c.out)/lib/rustlib/($c.platform.rustTriple)/bin" $"($c.out)/etc"
+        for d in . $components; do
+          sh $d/install.sh --prefix=$out --disable-ldconfig
+        done
+        rm -rf $out/lib/rustlib/${platform.rustTriple}/bin $out/etc
         # install.sh's bookkeeping names the prefix
-        rm -f $"($c.out)/lib/rustlib/install.log" ...(files $"($c.out)/lib/rustlib/manifest-*")
+        rm -f $out/lib/rustlib/install.log $out/lib/rustlib/manifest-*
         # rustc >= 1.90 links x86_64-linux-gnu through its "self-contained" gcc-ld/ld.lld, build
         # scripts included: make that cc's lld
-        let gcc_ld = $"($c.out)/lib/rustlib/($c.platform.rustTriple)/bin/gcc-ld"
-        mkdir $gcc_ld
-        ^ln -s (tool ld | path expand) $"($gcc_ld)/ld.lld"
+        gcc_ld=$out/lib/rustlib/${platform.rustTriple}/bin/gcc-ld
+        mkdir -p $gcc_ld
+        ln -s $(realpath $(core.tool ld)) $gcc_ld/ld.lld
       '';
     }
   ];

@@ -13,8 +13,9 @@ variant pkgs.rust-bootstrap {
       {
         name = "install";
         run = ''
-          x sh install.sh $"--prefix=($c.out)" --disable-ldconfig
-          rm -rf ...(glob $"($c.out)/lib/rustlib/{install.log,uninstall.sh,components,rust-installer-version,manifest-*}")
+          sh install.sh --prefix=$out --disable-ldconfig
+          cd $out/lib/rustlib
+          rm -rf install.log uninstall.sh components rust-installer-version manifest-*
         '';
       }
     ];

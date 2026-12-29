@@ -3,6 +3,7 @@
   package,
   buildPkgs,
   sources,
+  platform,
 }:
 package {
   name = "go";
@@ -11,35 +12,34 @@ package {
   phases = [
     {
       name = "build";
+      vars = { inherit (platform) cross; };
       run = ''
-        $env.GOROOT_BOOTSTRAP = $"(which go | get 0.path | path dirname)/.."
-        $env.GOROOT_FINAL = $c.out
-        $env.GOCACHE = $"($c.build)/go-cache"
-        $env.GOFLAGS = "-trimpath"
-        # a GNU build-id for finish.nu's debug split
-        $env.GO_LDFLAGS = "-B gobuildid"
-        if $c.cache { $env.GOCACHEPROG = (which gocacheprog | get 0.path) }
-        $env.CC = "cc"
+        export GOROOT_BOOTSTRAP=$(dirname $(core.tool go))/.. GOROOT_FINAL=$out
+        export GOCACHE=$build/go-cache GOFLAGS=-trimpath
+        # a GNU build-id for finish.star's debug split
+        export GO_LDFLAGS="-B gobuildid"
+        if test $cache = true; then export GOCACHEPROG=$(core.tool gocacheprog); fi
         # cross: make.bash builds the toolchain twice, the target's lands in bin/<os>_<arch>/
         # and pkg/tool/<os>_<arch>/, cgo parts through cc (the target's) and cc-build
-        $env.GOOS = $c.platform.osNames.go
-        $env.GOARCH = $c.platform.names.go
-        if $c.platform.cross { $env.CC_FOR_TARGET = "cc"; $env.CC = $env.CC_FOR_BUILD }
+        export GOOS=${platform.osNames.go} GOARCH=${platform.names.go} CC=cc
+        if test $cross = true; then export CC_FOR_TARGET=cc CC=$CC_FOR_BUILD; fi
         cd src
-        x sh make.bash
+        sh make.bash
         cd ..
-        mkdir $c.out
+        mkdir -p $out
         # pkg/obj and the bootstrap dist tool are build leftovers
         rm -rf pkg/obj pkg/bootstrap
-        if $c.platform.cross {
-          let t = $"($env.GOOS)_($env.GOARCH)"
-          rm -rf ...(ls bin pkg/tool | get name | where { ($in | path basename) != $t })
-          mv ...(glob $"bin/($t)/*") bin/
-          rm -rf $"bin/($t)"
-        }
-        for d in [bin pkg src lib misc go.env VERSION] { ^cp -r $d $c.out }
+        if test $cross = true; then
+          target=${platform.osNames.go}_${platform.names.go}
+          for f in bin/* pkg/tool/*; do
+            case $f in */$target) ;; *) rm -rf $f ;; esac
+          done
+          mv bin/$target/* bin/
+          rm -rf bin/$target
+        fi
+        cp -r bin pkg src lib misc go.env VERSION $out
         # testdata: 40MB nothing at runtime reads
-        for t in (glob $"($c.out)/src/**/testdata") { rm -rf $t }
+        find $out/src -name testdata -prune -exec rm -rf {} +
       '';
     }
   ];
