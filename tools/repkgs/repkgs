@@ -70,17 +70,19 @@ def "main info" [
   }
 }
 
-# the options every build system accepts (<name>.* in a package.nix): builder/systems/<name>.nu OPTIONS
+# the options every build system accepts (<name>.* in a package.nix): builder/systems/<name>.star OPTIONS
 def "main options" [
   --json (-j) # machine-readable: { <system> = { <option> = { default, doc, type? } } }
   ...systems: string # build systems, default all
 ]: nothing -> any {
   let dir = $"(root)/builder/systems"
-  let have = (ls --short-names $dir | get name | where { $in ends-with .nu } | each { str replace .nu "" })
+  let have = (ls --short-names $dir | get name | where { $in ends-with .star } | each { str replace .star "" })
   let names = (if ($systems | is-empty) { $have } else { $systems | uniq })
   let unknown = ($names | where $it not-in $have)
   if ($unknown | is-not-empty) { fail $"no build system '($unknown | str join ' ')', have: ($have | str join ' ')" }
-  let all = ($names | each {|bs| {$bs: (^$nu.current-exe --no-config-file -c $"use ($dir)/($bs).nu; $($bs).OPTIONS | to nuon" | from nuon)} } | into record)
+  let rig = (^nix-build $"(root)/pkgs/ri/rig/build.nix" ...$XP --no-out-link | str trim)
+  let text = ($names | each {|bs| $"load\(\"systems/($bs).star\", \"($bs)\"\)" }) ++ [$"print\(to_json\({($names | each {|bs| $'"($bs)": ($bs).OPTIONS' } | str join ', ')}\)\)"]
+  let all = (^$"($rig)/bin/rig" --path $"(root)/builder" -c ($text | str join "\n") | from json)
   if $json { return ($all | to json) }
   let common = "every system also takes `root` (directory below the source), those with a tool `tool` (the package providing it) and those with lock files `deps` (the fetched dependencies, by default from the package's own lock file)"
   print $"($common)\n"
