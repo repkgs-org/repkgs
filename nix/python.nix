@@ -63,8 +63,8 @@ let
       extras ? [ ],
       groups ? [ ], # PEP 735 dependency groups, env and dev only
       prefer ? "wheel", # or "sdist", for every package the lock has both for
-      # per locked package, by PyPI name: { prefer, sys, tools, patches, env, run (nu, in its
-      # unpacked source), configSettings }
+      # per locked package, by PyPI name: { prefer, sys, tools, patches, env, run (shell text, in its
+      # unpacked source; nu as long as the package builds with nu), configSettings }
       overrides ? { },
       sys ? [ ], # extra C libraries by package name, on top of sys-libs.json
       tools ? [ ], # extra build tools by package name
