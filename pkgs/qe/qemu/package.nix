@@ -3,6 +3,7 @@
   package,
   pkgs,
   buildPkgs,
+  platform,
 }:
 package {
   name = "qemu";
@@ -24,36 +25,42 @@ package {
   phases = [
     {
       name = "configure";
+      vars = { inherit (platform) cross; };
       run = ''
         # the tooling venv group wants setuptools, wheel and pip to install qemu's own python/
         # package, which only the functional tests use
-        let deps = (open --raw pythondeps.toml | lines | where { $in !~ '^"(qemu|setuptools|wheel|pip)" =' })
-        $deps | str join "\n" | save -f pythondeps.toml
-        cd $c.build
+        sed -E -i '/^"(qemu|setuptools|wheel|pip)" =/d' pythondeps.toml
+        cd $build
         # --cross-prefix is what switches configure to a cross build
-        $env.PKG_CONFIG = "pkg-config"
-        let cross = (if $c.platform.cross { [$"--cross-prefix=($c.platform.gnuTriple)-" $"--host-cc=($env.CC_FOR_BUILD)"] } else { [] })
-        # --prefix paths are templates, get_relocated_path() rebases them on the binary
-        (x (tool sh) $"($c.src)/configure" --prefix=/usr --disable-download --without-default-features
+        export PKG_CONFIG=pkg-config
+        flags=()
+        if test $cross = true; then
+          flags=(--cross-prefix=${platform.gnuTriple}- --host-cc=$CC_FOR_BUILD)
+        fi
+        $(core.tool sh) $src/configure (
+          --prefix=/usr # a template, get_relocated_path() rebases it on the binary
+          --disable-download --without-default-features
           --enable-linux-user --disable-system --disable-tools --disable-docs --disable-werror
-          --target-list=aarch64-linux-user,loongarch64-linux-user,ppc64le-linux-user,riscv64-linux-user,x86_64-linux-user $"--python=(which python3 | get 0.path)" ...$cross)
+          --target-list=aarch64-linux-user,loongarch64-linux-user,ppc64le-linux-user,riscv64-linux-user,x86_64-linux-user
+          --python=$(core.tool python3)
+          $flags
+        )
       '';
     }
     {
       name = "build";
-      run = "x ninja -C $c.build $\"-j($c.njobs)\"";
+      run = "ninja -C $build -j$njobs";
     }
     {
       # through ninja: the meson that configured is qemu's vendored one, not ours
       name = "install";
       run = ''
-        with-env {DESTDIR: $"($c.build)/dest"} { x ninja -C $c.build install }
-        ^cp -r $"($c.build)/dest/usr/." $c.out
-        # firmware and keymaps are for system emulation (--disable-install-blobs also drops the vdso)
-        rm -rf $"($c.out)/share/qemu"
+        DESTDIR=$build/dest ninja -C $build install
+        cp -r $build/dest/usr/. $out
       '';
     }
   ];
+  remove = [ "share/qemu" ]; # firmware and keymaps for system emulation. --disable-install-blobs also drops the vdso
   tests.run = false;
   bin = [
     "qemu-aarch64"
