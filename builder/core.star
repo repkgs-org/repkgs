@@ -2,17 +2,10 @@
 # runs a package in one process, so the environment that a `setup` sets is there for all later phases.
 # A phase gets the build `c` (prepare.star): spec out dest deps roots njobs src build platform testsRun cache
 load("./exports.star", "exports_of")
+load("./log.star", _note = "note")
 load("./names.star", _linklib = "linklib", _shlib = "shlib", _shlibdir = "shlibdir")
 
-# One log line per event in Nix's structured-log form ("@nix {json}", libutil/logging.cc), so
-# `nix build`/nom show the current phase and `nix log` keeps the text. `phase` events become the
-# derivation's phase, everything else an info-level message
-def note(kind, msg = ""):
-    if kind == "phase":
-        ev = {"action": "setPhase", "phase": msg}
-    else:
-        ev = {"action": "msg", "level": 3, "msg": "%s: %s" % (kind, msg)}
-    log("@nix " + to_json(ev))
+note = _note
 
 # --- paths ------------------------------------------------------------------------------------------
 
