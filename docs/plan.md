@@ -50,7 +50,7 @@ per effort:
 Not planned: Swift (own LLVM fork), Dart/Flutter, Julia, Nim, Crystal, D. Yarn berry stays out:
 its checksum is over a zip yarn repacks, not the registry tarball.
 
-**Native dependencies for JS locks.** sys-libs.nu covers cargo, go, python, gems. node-gyp
+**Native dependencies for JS locks.** sys-libs.star covers cargo, go, python, gems. node-gyp
 addons (`sharp` → libvips, `better-sqlite3`, `canvas` → cairo/pango) need the same table for
 npm/pnpm/bun, and `uptrack check` should warn when a lock names a library the set lacks.
 
@@ -60,7 +60,7 @@ npm/pnpm/bun, and `uptrack check` should warn when a lock names a library the se
   realisations, `repkgs repro` as a job.
 - **uptrack**: reports, `sync-github`.
 - **builder/ blast radius**: every package hashes the whole `builder/` tree, so an edit to a
-  helper two packages use (ghc-bindist.nu, node-common.nu, beam.nu) rebuilds llvm. Import
+  helper two packages use (ghc-bindist.star, node-common.star, beam.star) rebuilds llvm. Import
   those per package through a filtered path like package modules, keep only the framework
   (core, prepare, finish, implant, systems/) in the tree every script sees.
 - **llvm install size**: `install` copies the ~200 component archives libLLVM.so was linked

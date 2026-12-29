@@ -8,8 +8,8 @@ nixpkgs.
   Cross compiling is `--argstr platform riscv64-linux`, not a second compiler.
 - **Relocatable outputs.** Binaries find their libraries relative to themselves. A store path
   copied elsewhere still runs, and upstream prebuilt binaries get the same treatment.
-- **Nushell builders.** No bash, no setup hooks, no string-typed phases. A build system is a
-  small nu module with `configure`, `build`, `test` and `install` phases.
+- **Builders in rig.** Starlark with a small POSIX shell inside, in one static program. No bash, no
+  setup hooks, and a failed command is never lost. A build system is a small `.star` file with `configure`, `build`, `test` and `install` phases.
 - **A compile cache below Nix.** `cc`, `rustc`, `go` and configure probes are cached by content
   on the host, across derivations. Change a recipe and the derivation rebuilds, but almost
   nothing recompiles. The cache is a socket in the sandbox and not an input, so `.drv` hashes
@@ -119,20 +119,39 @@ LuaRocks) they are kept in `locks/*.toml`.
 
 If a package needs something between or instead of those, `phases` edits the build system's
 list: `before.<phase>`, `after.<phase>`, `replace.<phase>` take a phase or a list, `remove` a
-list. A phase is one of a build system's or a piece of nu with a name. Inside the nu, `$c` holds
-the paths and facts of the build (`$c.out`, `$c.src`, `$c.build`, `$c.njobs`, `$c.platform`):
+list. A phase is one of a build system's or shell text with a name. The text has the paths and facts of
+the build as `$out`, `$src`, `$build`, `$njobs`, `$testsRun` and `$cache`:
 
 ```nix
-phases.after."autotools.install" = { name = "sh-alias"; run = ''^ln -s bash $"($c.out)/bin/sh"''; };
+phases.after."autotools.install" = { name = "sh-alias"; run = "ln -s bash $out/bin/sh"; };
 phases.replace."autotools.configure" = "perl.configure";
 phases.remove = [ "cargo.test" ];
+```
+
+The text looks like `sh`, with one rule that makes quotes needless: `$x` is always one word, and a list
+gives one word for each item. `( )` holds a long list of words, with comments. `vars` brings values of Nix:
+
+```nix
+phases.after."cmake.install" = {
+  name = "docs";
+  vars.formats = [ "html" "man" ];
+  run = ''
+    for f in $formats; do cmake --build . --target docs-$f; done
+    cp (
+      $src/LICENSE
+      "$src/release notes.txt"   # quotes are for literal text with a space
+    ) $out/share/doc
+  '';
+};
 ```
 
 `phases = [ … ]` spells the whole list out instead. With several build systems the edits apply
 to the first one's list.
 
 Phases too long to keep inline can live in their own file: a phase `"rust.configure"` whose
-prefix is no build system is `rust.nu` next to package.nix. pkgs/ru/rust does this.
+prefix is no build system is the function `configure` of `rust.star` next to package.nix. pkgs/ru/rust
+does this. Shell text can call such a function too, and those of the builder: `core.install_bins $build jq`.
+[pkgs/ri/rig/README.md](pkgs/ri/rig/README.md) has the language, the functions and what the shell can do.
 
 Every build ends the same way. ELF outputs are made relocatable. `bin/<name> --version` runs in
 an empty environment and has to print the pinned version. A `dlopen` that finds nothing during
@@ -169,7 +188,8 @@ may be. To choose:
 features and their current values.
 
 A few fields are rarer. `prebuilt = true` takes an upstream binary and only makes it
-relocatable. `install."bin/deno" = "deno"` copies files with no phases at all.
+relocatable. `install."bin/deno" = "deno"` copies files with no phases at all, and
+`remove = [ "bin/egrep" "lib/*.la" ]` takes away what the build installs and nobody wants.
 `completions.bash = [ "completions/foo.bash" ]` (and `zsh`, `fish`, `nu`) installs shell
 completions to their standard directories (`nu` to nushell's vendor autoload).
 `exports.propagate = [ pkgs.pcre2 ]` is for a library whose users must also see another, a
@@ -235,7 +255,7 @@ pkgs/xx/<name>/   the packages, xx being the first two letters. Some hold more t
 bootstrap/        seed → stage0 (musl cc) → stage1 (llvm) → stage2 (cc, one per platform)
 nix/              evaluation. package.nix turns a spec into a derivation, build-systems.nix
                   defines each `uses` entry, fetch.nix the lock-file fetchers
-builder/          build time. prepare, finish, and one nu module per build system
+builder/          build time. prepare, finish, and one .star file per build system
 locks/            hashes that lock files lack (go.sum, hackage, luarocks)
 tests/builder/    tiny packages per language that check what builder/ does to them (`repkgs test`)
 docs/             design.md (why), uptrack.md, plan.md

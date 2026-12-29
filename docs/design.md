@@ -31,7 +31,7 @@ part of the platform and injected by jig, so no package carries `-march`.
 
 A package is a function returning a small attrset, the *spec*. `nix/package.nix` checks it
 (unknown field, unknown or mistyped option → error) and makes one derivation whose builder is
-`nu -c <script>`, with everything that is not a dependency in one JSON attribute. No
+`rig build builder/main.star`, with everything that is not a dependency in one JSON attribute. No
 `callPackage`/`mkDerivation`/module layers, no per-package fixpoint: 1000 packages evaluate in
 0.36 s and 10 MB, native or cross.
 
@@ -117,7 +117,7 @@ is an error, not the old tarball. Archives are unpacked once into the store.
 - **Hashes a lock file lacks** (Go, Hackage, LuaRocks) live in one sorted `locks/<eco>.toml`,
   `merge=union`, filled by `uptrack lock`. A package's vendor derivation mentions only its subset.
 - **Native libraries behind locked deps** are decided when the package is pinned: uptrack reads
-  the lock files in the source it just hashed, looks the names up in `builder/sys-libs.nu`
+  the lock files in the source it just hashed, looks the names up in `builder/sys-libs.json`
   (openssl-sys -> openssl, mattn/go-sqlite3 -> sqlite) and writes `sys = [..]` into `[pin]`.
   package.nix adds those the set has on the platform as ordinary dependencies, so eval, `info`,
   `supported` and overrides see them, and ripgrep's package.nix still never lists pcre2. The
@@ -168,15 +168,15 @@ output is an error, not a silent reference.
 
 ## Builders
 
-One nu process per build: `prepare` (env, unpack, patch), the package's phases, `finish`
-(checks, debug split, launchers, fixup, version test, `exports.json`). Build systems are nu
-modules exporting `setup configure build test install`. A package names them:
+One rig process per build: `prepare` (env, unpack, patch), the package's phases, `finish`
+(checks, debug split, launchers, fixup, version test, `exports.json`). Build systems are
+Starlark files that export a struct with `setup workdir configure build test install`. A package names them:
 
 ```nix
 uses = [ "cmake" ];                                   # phases default to the build system's
 cmake.defs = { WITH_FOO = true; };                    # typed options, checked at eval
-phases.after."cmake.install" = [ { name = "x"; run = "<nu>"; } ]; # edits, or the whole list
-phases = [ "foo.gen" "cmake.build" ];                 # foo.<phase> lives in foo.nu beside package.nix
+phases.after."cmake.install" = [ { name = "x"; run = "<shell text>"; } ]; # edits, or the whole list
+phases = [ "foo.gen" "cmake.build" ];                 # foo.<phase> lives in foo.star beside package.nix
 ```
 
 - **Dependencies contribute data, never behaviour.** Each output has a `nix-support/exports.json`
@@ -187,7 +187,7 @@ phases = [ "foo.gen" "cmake.build" ];                 # foo.<phase> lives in foo
 - **Cross is the build system's job**, from one platform record: `--host`/`--build` (always passed, even natively) + `config.site`, meson
   cross file, cmake toolchain file, `CARGO_TARGET_*`, `GOARCH`. Tests run under qemu.
 - **Hardening and reproducibility are compiler defaults.** jig adds `-O2 -g`, frame pointers and
-  the nixpkgs hardening set outside `CFLAGS`, so no Makefile drops them. `builder/hardening.nu`
+  the nixpkgs hardening set outside `CFLAGS`, so no Makefile drops them. `builder/hardening.star`
   is the table, a platform or package turns names off (`cc.hardening.fortify = false`).
   `SOURCE_DATE_EPOCH`, prefix maps and fixed seeds cover reproducibility.
 - **Tests run**, in the build or as `<pkg>.tests` (`tests.separate`). Every `bin/x --version`

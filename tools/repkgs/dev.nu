@@ -45,13 +45,15 @@ def dev-tree [d: string, top: string]: nothing -> nothing {
   let v = ($show | get -o derivations | default $show | values | first)
   let raw = ($v.structuredAttrs | to json)
   let map = (resolve-placeholders $v $raw)
-  let attrs = ($map | transpose ph path | reduce -f $raw {|m, acc| $acc | str replace -a $m.ph $m.path } | from json)
+  let resolve = {|text| $map | transpose ph path | reduce -f $text {|m, acc| $acc | str replace -a $m.ph $m.path } }
+  let attrs = (do $resolve $raw | from json)
+  let rig = (do $resolve ([$v.builder ...$v.args] | str join " "))
   mkdir $"($top)/outputs" $"($top)/bin"
   let outputs = ($v.outputs | columns | each {|o| [$o $"($top)/outputs/($o)"] } | into record)
   # `package` is where prepare points c.out on a second entry: the same prefix a first entry installs to
   $attrs | upsert outputs $outputs | upsert package $"($top)/prefix" | to json | save -f $"($top)/.attrs.json"
   for c in [start phases phase] {
-    $"#!/bin/sh\nexec ($v.builder) ($v.args | str join ' ') ($c) \"$@\"\n" | save -f $"($top)/bin/($c)"
+    $"#!/bin/sh\nexec ($rig) ($c) \"$@\"\n" | save -f $"($top)/bin/($c)"
     chmod +x $"($top)/bin/($c)"
   }
   $d | save -f $stamp
