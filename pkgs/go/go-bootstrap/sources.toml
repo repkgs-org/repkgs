@@ -16,5 +16,23 @@ key = "linux-riscv64"
 url = "https://go.dev/dl/go{version}.linux-riscv64.tar.gz"
 hash = "sha256-PKM42XI+p2RS/iYvcr87TcfDJp+fuFPolCjVW82YiGs="
 
+[[source]]
+key = "archive-linux-x86_64"
+url = "https://go.dev/dl/go{version}.linux-amd64.tar.gz"
+hash = "sha256-Y9M58NpatTY1pW8kkKeYTf4S38/yKtdJ9j7a9ZAWhEU="
+unpack = false
+
+[[source]]
+key = "archive-linux-aarch64"
+url = "https://go.dev/dl/go{version}.linux-arm64.tar.gz"
+hash = "sha256-NFC0Wj+e6FaHknNqXF5wofLps2w1qPdJWMA+UdfZK+w="
+unpack = false
+
+[[source]]
+key = "archive-linux-riscv64"
+url = "https://go.dev/dl/go{version}.linux-riscv64.tar.gz"
+hash = "sha256-Yih2Z+5eX1QPMPubdSmif+WC8ixr/XJuzpsEX0xU7mE="
+unpack = false
+
 [pin]
 version = "1.27.1"
