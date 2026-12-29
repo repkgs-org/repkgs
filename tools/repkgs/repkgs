@@ -160,14 +160,14 @@ def "main cache" [
   }
 }
 
-# build seed nars on this machine and upload them (pkgs/se/seed/upload.nu)
+# build seed nars on this machine and upload them (pkgs/se/seed/upload.star)
 def --wrapped "main seed" [...args: string]: nothing -> nothing {
-  ^$"(root)/pkgs/se/seed/upload.nu" ...$args
+  ^$"(root)/pkgs/se/seed/upload.star" ...$args
 }
 
-# cross build <pkg> for cpus upstream has no binaries for and upload it as <pkg>-bootstrap's source (tools/upload-bootstrap.nu)
+# cross build <pkg> for cpus upstream has no binaries for and upload it as <pkg>-bootstrap's source (tools/upload-bootstrap.star)
 def --wrapped "main bootstrap" [...args: string]: nothing -> nothing {
-  ^$"(root)/tools/upload-bootstrap.nu" ...$args
+  ^$"(root)/tools/upload-bootstrap.star" ...$args
 }
 
 # format and lint the tree (treefmt)

@@ -1,45 +1,85 @@
-#!/usr/bin/env nu
+#!/usr/bin/env -S rig tool
 # Run cross-built packages on a real machine via .github/workflows/target-test.yaml:
 #   tools/target-test x86_64-windows-gnu jq curl zstd
 # builds them, packs the closure, uploads it as a release asset, dispatches the workflow with
 # `bin/<x> --version` per package (or tests.version), and follows the run.
-const REPO = "Mic92/repkgs"
-const RUNNER = {
-  x86_64-windows-gnu: windows-latest, x86_64-windows-msvc: windows-latest, aarch64-windows-msvc: windows-11-arm
-  aarch64-macos: macos-latest, x86_64-macos: macos-13, aarch64-linux: ubuntu-24.04-arm, aarch64-linux-musl: ubuntu-24.04-arm
+load("./release.star", "upload")
+
+REPO = "Mic92/repkgs"
+RUNNER = {
+    "x86_64-windows-gnu": "windows-latest",
+    "x86_64-windows-msvc": "windows-latest",
+    "aarch64-windows-msvc": "windows-11-arm",
+    "aarch64-macos": "macos-latest",
+    "x86_64-macos": "macos-13",
+    "aarch64-linux": "ubuntu-24.04-arm",
+    "aarch64-linux-musl": "ubuntu-24.04-arm",
 }
 
-# --remote: build and pack on that host (repo rsynced to /scratch/$USER/<basename>), $NIX_BUILD for
-# its nix-build command line
-def main [platform: string, --remote (-r): string, ...attrs: string] {
-  let runner = ($RUNNER | get $platform)
-  let on = {|cmd: string| if $remote == null { ^bash -c $cmd } else { ^ssh $remote $"cd /scratch/($env.USER)/(pwd | path basename) && ($cmd)" } }
-  let outs = (do $on $"($env.NIX_BUILD? | default nix-build) . ($attrs | each { $'-A ($in)' } | str join ' ') --argstr platform ($platform) --no-out-link" | lines | where { $in =~ '^/nix/store' })
-  if ($outs | length) != ($attrs | length) { error make {msg: "build failed"} }
-  let exe = (if $platform =~ windows { ".exe" } else { "" })
-  # as finish.star version-check: spec.bin or bin/<name> when the build made one, libraries just unpack
-  let commands = ($attrs | zip $outs | each {|p|
-    let spec = (^nix-instantiate --eval --json --strict -E $"with import ./. { platform = \"($platform)\"; }; { v = ($p.0).version; t = ($p.0).spec.tests.version or true; b = ($p.0).spec.bin or []; }" | from json)
-    let b = (if ($spec.b | is-empty) and (do $on $"test -e ($p.1)/bin/($p.0)($exe)" | complete).exit_code == 0 { [$p.0] } else { $spec.b })
-    if $spec.t == false or ($b | is-empty) { return $"ls ($p.1)" }
-    let words = (if $spec.t == true { [($b | first) --version] } else { $spec.t | split row " " })
-    let words = (if $words.0 in $b { $words } else { [($b | first)] ++ $words })
-    $"($p.1)/bin/($words.0)($exe) ($words | skip 1 | str join ' ') | grep -F ($spec.v | str replace -r '-r[0-9]+$' '')"
-  })
-  let tar = $"/tmp/target-test-($platform).tar.gz"
-  # -h: Git Bash's tar cannot create symlinks, and a windows closure can hold linux paths
-  # (llvm's host/llvm-config)
-  let pack = $"nix-store -qR ($outs | str join ' ') | grep -v -- '-debug$' | tar -h -C / -czf - -T -"
-  ^bash -c (if $remote == null { $"($pack) > ($tar)" } else { $"ssh ($remote) ($pack | to json) > ($tar)" })
-  let tag = "target-test"
-  if (^gh release view $tag -R $REPO | complete).exit_code != 0 { ^gh release create $tag -R $REPO --prerelease --notes "payloads for .github/workflows/target-test.yaml" --title $tag }
-  ^gh release upload $tag $tar -R $REPO --clobber
-  let url = $"https://github.com/($REPO)/releases/download/($tag)/($tar | path basename)"
-  print ($commands | str join "\n")
-  ^gh workflow run target-test.yaml -R $REPO -f $"runner=($runner)" -f $"url=($url)" -f $"commands=($commands | str join "\n")"
-  sleep 5sec
-  let id = (^gh run list -R $REPO -w target-test.yaml -L 1 --json databaseId | from json | get 0.databaseId)
-  print $"https://github.com/($REPO)/actions/runs/($id)"
-  ^gh run watch $id -R $REPO --exit-status
-  ^gh run view $id -R $REPO --log | collect | lines | where { $in =~ '\brun\b' } | each { str replace -r '^\S+\s+\S+\s+\S+\s' '' } | print
-}
+def target_test(platform, *attrs, remote = ""):
+    """runs the version check of each package on a machine of GitHub
+
+    --remote HOST: build and pack there (repo rsynced to /scratch/$USER/<basename>), with $NIX_BUILD
+    for its nix-build command line"""
+    if platform not in RUNNER:
+        fail("no runner for %s: %s" % (platform, ", ".join(RUNNER)))
+    folder = "/scratch/%s/%s" % (getenv("USER", ""), getenv("PWD").split("/")[-1])
+
+    # the words of a command for bash, here or on the other machine
+    def on(cmd):
+        return ["ssh", remote, "cd %s && %s" % (folder, cmd)] if remote else ["bash", "-c", cmd]
+
+    built = sh_out(
+        "$on",
+        on = on("%s . %s --argstr platform %s --no-out-link" % (getenv("NIX_BUILD", "nix-build"), " ".join(["-A " + a for a in attrs]), platform)),
+    )
+    outs = [line for line in built.splitlines() if line.startswith("/nix/store")]
+    if len(outs) != len(attrs):
+        fail("build failed")
+
+    commands = "\n".join([command(platform, attr, out, on) for attr, out in zip(attrs, outs)])
+    tar = "/tmp/target-test-%s.tar.gz" % platform
+
+    # -h: Git Bash's tar cannot create symlinks, and a windows closure can hold linux paths
+    # (llvm's host/llvm-config)
+    pack = "nix-store -qR %s | grep -v -- '-debug$' | tar -h -C / -czf - -T -" % " ".join(outs)
+    if remote:
+        sh("ssh $remote $pack >$tar")
+    else:
+        sh("bash -c $pack >$tar")
+    tag = "target-test"
+    upload(REPO, tag, "payloads for .github/workflows/target-test.yaml", [tar], "--prerelease", replace = True)
+    print(commands)
+    sh(
+        "gh workflow run target-test.yaml -R $repo -f runner=$runner -f url=$url -f commands=$commands",
+        repo = REPO,
+        runner = RUNNER[platform],
+        url = "https://github.com/%s/releases/download/%s/%s" % (REPO, tag, tar.split("/")[-1]),
+    )
+    sh("sleep 5")
+    id = from_json(sh_out("gh run list -R $repo -w target-test.yaml -L 1 --json databaseId", repo = REPO))[0]["databaseId"]
+    print("https://github.com/%s/actions/runs/%d" % (REPO, id))
+    sh("gh run watch $id -R $repo --exit-status", repo = REPO)
+    for line in sh_out("gh run view $id -R $repo --log", repo = REPO).splitlines():
+        if re_find(r"\brun\b", line):
+            print(re_sub(r"^\S+\s+\S+\s+\S+\s", "", line))
+
+# as finish.star version-check: spec.bin or bin/<name> when the build made one, libraries just unpack
+def command(platform, attr, out, on):
+    exe = ".exe" if "windows" in platform else ""
+    spec = from_json(sh_out(
+        "nix-instantiate --eval --json --strict -E $expr",
+        expr = 'with import ./. { platform = "%s"; }; { v = %s.version; t = %s.spec.tests.version or true; b = %s.spec.bin or []; }' % (platform, attr, attr, attr),
+    ))
+    bins = spec["b"]
+    if not bins and sh_ok("$on", on = on("test -e %s/bin/%s%s" % (out, attr, exe))):
+        bins = [attr]
+    if spec["t"] == False or not bins:
+        return "ls " + out
+    words = [bins[0], "--version"] if spec["t"] == True else spec["t"].split(" ")
+    if words[0] not in bins:
+        words = [bins[0]] + words
+    return "%s/bin/%s%s %s | grep -F %s" % (out, words[0], exe, " ".join(words[1:]), re_sub("-r[0-9]+$", "", spec["v"]))
+
+def main():
+    cli(target_test, short = {"r": "remote"})

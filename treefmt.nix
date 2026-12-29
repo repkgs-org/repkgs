@@ -4,12 +4,7 @@
   pkgs,
 }:
 let
-  rig = import ./pkgs/ri/rig/build.nix {
-    inherit (pkgs.stdenv.hostPlatform) system;
-    sh = "${pkgs.runtimeShell}";
-    bsdtar = "${pkgs.libarchive}/bin/bsdtar";
-    goroot = "${pkgs.go}/share/go";
-  };
+  rig = import ./nix/rig.nix { inherit pkgs; };
   llvm = pkgs.llvmPackages_23;
   # nu's own parser/type checker over each file (authoritative). Fails on any error diagnostic.
   # cell-path-types: `$rec.field` takes the field's declared type instead of `any`, so typed
@@ -44,15 +39,17 @@ let
       languageGlobs.nu = [
         "**/uptrack"
         "**/repkgs"
-        "**/target-test"
       ];
     }
   );
+  starFiles = [
+    "*.star"
+    "tools/target-test"
+  ];
   nuFiles = [
     "*.nu"
     "pkgs/up/uptrack/src/uptrack"
     "tools/repkgs/repkgs"
-    "tools/target-test"
   ];
 in
 pkgs.treefmt.withConfig {
@@ -106,7 +103,7 @@ pkgs.treefmt.withConfig {
           "-mode=fix"
           "-lint=off"
         ];
-        includes = [ "*.star" ];
+        includes = starFiles;
       };
       # check only: wrong syntax and wrong names, also in shell text
       starlark-names = {
@@ -118,7 +115,7 @@ pkgs.treefmt.withConfig {
           "tests/builder/lib"
           "check"
         ];
-        includes = [ "*.star" ];
+        includes = starFiles;
       };
       python = {
         command = "${pkgs.ruff}/bin/ruff";

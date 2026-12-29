@@ -1,7 +1,7 @@
 # The seed: every build-machine binary needed before the set can build its own userland, static
 # musl, built once with nixpkgs (later: by the package set itself). `system` is where the seed
 # runs, `buildSystem` where it is built: static musl is a cross build to nixpkgs either way.
-#   ./upload.nu builds -A nar per system, uploads to the GitHub release and rewrites ./sources.toml
+#   ./upload.star builds -A nar per system, uploads to the GitHub release and rewrites ./sources.toml
 {
   nixpkgs ? import ../../../nix/nixpkgs.nix,
   system ? builtins.currentSystem,
@@ -20,12 +20,7 @@ let
   pkgs = ps.buildPackages;
   # host compiler from nixpkgs, sources from our own pins so the seed and pkgs/ll/llvm agree,
   # unpacked by a rig that nixpkgs' Go builds and nixpkgs' bsdtar (a new architecture has no previous seed)
-  rig = import ../../ri/rig/build.nix {
-    system = buildSystem;
-    sh = pkgs.runtimeShell;
-    bsdtar = "${pkgs.libarchive}/bin/bsdtar";
-    goroot = "${pkgs.go}/share/go";
-  };
+  rig = import ../../../nix/rig.nix { inherit pkgs; };
   source =
     name:
     (import ../../../nix/sources.nix {

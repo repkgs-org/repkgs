@@ -348,7 +348,7 @@ loop(2)  # error: called recursively
 | --- | --- | --- |
 | `from_json(text)` | the value | it is no JSON |
 | `to_json(value, [indent = 0])` | the text. Dicts keep their order. `indent` is the number of spaces for each level | a key is no string, a string is no UTF-8, or JSON has no such value, as for `nan` and infinity |
-| `from_toml(text)` | a dict with its keys in the order of the file. A date is a string with a time and without parts of a second: `2026-12-28` gives `"2026-12-28T00:00:00Z"` | it is no TOML, or the TOML library loses a key of it |
+| `from_toml(text)` | a dict with its keys in the order of the file. The dicts in an array of one line share one order. A date is a string with a time and without parts of a second: `2026-12-28` gives `"2026-12-28T00:00:00Z"` | it is no TOML, or the TOML library loses a key of it |
 | `from_yaml(text)` | the value, with the keys of a dict sorted. A date is a string as in `from_toml`, and no text gives `None` | it is no YAML, a key is no string or comes twice, or it has more than one document |
 | `re_sub(pattern, repl, text)` | the text with each match replaced. `${1}` in `repl` is a group | the pattern is wrong |
 | `re_find(pattern, text)` | the first match and its groups as a tuple of strings, or `None`. A group without a match is `""` | the pattern is wrong |

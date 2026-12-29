@@ -11,7 +11,7 @@
   outputs =
     { nixpkgs, nixbot, ... }:
     let
-      # aarch64-linux once its seed nar is uploaded (pkgs/se/seed/upload.nu)
+      # aarch64-linux once its seed nar is uploaded (pkgs/se/seed/upload.star)
       systems = [ "x86_64-linux" ];
       each = f: nixpkgs.lib.genAttrs systems f;
     in
