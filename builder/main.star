@@ -128,8 +128,11 @@ def _dev(a, verb, *names):
         write(top + "/env.json", to_json(_environment()))
     elif verb == "phase" and len(names) == 1 and names[0] in phases:
         state = from_json(read(top + "/dev.json"))
-        setenv(**{k: v for k, v in state["env"].items() if v != None})
-        unsetenv(*[k for k, v in state["env"].items() if v == None])
+        for k, v in state["env"].items():
+            if v == None:
+                unsetenv(k)
+            else:
+                setenv(**{k: v})
         p = state["platform"]
         c = new_build(
             state["spec"],
