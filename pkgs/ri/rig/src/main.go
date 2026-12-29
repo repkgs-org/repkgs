@@ -23,7 +23,8 @@ type loader struct {
 	// what each file loads, by the name that shell text has for it. nil: two files with one name
 	loads map[string]map[string]starlark.StringDict
 	st    *state
-	start string // the file that rig starts
+	start string              // the file that rig starts
+	host  starlark.StringDict // the module @host, for `rig tool`
 }
 
 type loaded struct {
@@ -62,6 +63,12 @@ func shellName(file string) string {
 }
 
 func (l *loader) load(from, name string) (starlark.StringDict, error) {
+	if name == hostModule {
+		if l.host == nil {
+			return nil, errors.New("@host is only for `rig tool`: a build must not depend on it")
+		}
+		return l.host, nil
+	}
 	p, err := l.find(from, name)
 	if err != nil {
 		return nil, err
@@ -150,7 +157,7 @@ func (l *loader) script(file string, text *string) (err error) {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: rig [--path DIR]... (FILE | -c TEXT) [ARG]...    run a file, then its function main\n       rig build FILE [ARG]...    the same, for builder/main.star: load finds what is beside it\n       rig [--path DIR]... check (FILE... | --phases JSON)    find wrong names, run nothing")
+	fmt.Fprintln(os.Stderr, "usage: rig [--path DIR]... (FILE | -c TEXT) [ARG]...    run a file, then its function main\n       rig build FILE [ARG]...    the same, for builder/main.star: load finds what is beside it\n       rig [--path DIR]... tool FILE [ARG]...    the same, with the module @host\n       rig [--path DIR]... check (FILE... | --phases JSON)    find wrong names, run nothing")
 	os.Exit(2)
 }
 
@@ -199,6 +206,10 @@ func main() {
 		}
 		l.path, args = append(l.path, dir), args[2:]
 	}
+	if len(args) > 0 && args[0] == "tool" {
+		l.host, args = host(), args[1:]
+		l.host.Freeze()
+	}
 	if len(args) == 0 {
 		usage()
 	}
@@ -228,6 +239,7 @@ func main() {
 // die shows the calls of the innermost error: a function that shell text called has more of them than
 // the `sh` around it
 func die(err error) {
+	cliQuit(err)
 	var inner *starlark.EvalError
 	for e := err; e != nil; {
 		var ee *starlark.EvalError

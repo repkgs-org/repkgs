@@ -102,7 +102,11 @@ func TestSpecExamples(t *testing.T) {
 				if err := os.WriteFile(filepath.Join(dir, "example.star"), []byte(text), 0o644); err != nil {
 					t.Fatal(err)
 				}
-				if err := specLoader(dir, dir).script(filepath.Join(dir, "example.star"), nil); err != nil {
+				l := specLoader(dir, dir)
+				if b.info == "tool" {
+					l.host = host()
+				}
+				if err := l.script(filepath.Join(dir, "example.star"), nil); err != nil {
 					t.Error(err)
 				}
 			case "sh":
@@ -254,4 +258,20 @@ func section(t *testing.T, spec, title string) string {
 		s = s[:i]
 	}
 	return s
+}
+
+// The functions of @host are those of its table
+func TestSpecHost(t *testing.T) {
+	seen := map[string]bool{}
+	for _, m := range regexp.MustCompile("(?m)^\\| `([a-z_]+)\\(").FindAllStringSubmatch(section(t, readSpec(t), "## The module `@host`"), -1) {
+		seen[m[1]] = true
+		if !host().Has(m[1]) {
+			t.Errorf("%s is in the spec and not in @host", m[1])
+		}
+	}
+	for n := range host() {
+		if !seen[n] {
+			t.Errorf("%s is not in the spec", n)
+		}
+	}
 }

@@ -23,7 +23,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/BurntSushi/toml"
 	sjson "go.starlark.net/lib/json"
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
@@ -507,13 +506,7 @@ func universe() starlark.StringDict {
 		return none, nil
 	}))
 	def("from_json", one("from_json", func(t *starlark.Thread, s string) (starlark.Value, error) { return fromJSON(s) }))
-	def("from_toml", one("from_toml", func(t *starlark.Thread, s string) (starlark.Value, error) {
-		var m map[string]any
-		if _, err := toml.Decode(s, &m); err != nil {
-			return nil, err
-		}
-		return fromGo(m)
-	}))
+	def("from_toml", one("from_toml", func(t *starlark.Thread, s string) (starlark.Value, error) { return fromTOML(s) }))
 	def("from_yaml", one("from_yaml", func(t *starlark.Thread, s string) (starlark.Value, error) {
 		var v any
 		dec := yaml.NewDecoder(strings.NewReader(s))
@@ -598,5 +591,6 @@ func universe() starlark.StringDict {
 		}
 		return starlark.NewList(out), nil
 	})
+	def("cli", bCLI)
 	return u
 }

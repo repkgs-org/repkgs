@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -16,7 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/BurntSushi/toml"
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
 )
@@ -315,58 +313,6 @@ func fromXML(s string) (starlark.Value, error) {
 	return root, nil
 }
 
-func toGo(v starlark.Value) (any, error) {
-	switch v := v.(type) {
-	case starlark.String:
-		return string(v), nil
-	case starlark.Bool:
-		return bool(v), nil
-	case starlark.Int:
-		if n, ok := v.Int64(); ok {
-			return n, nil
-		}
-	case starlark.Float:
-		return float64(v), nil
-	case *starlark.Dict:
-		m := map[string]any{}
-		for _, kv := range v.Items() {
-			k, ok := starlark.AsString(kv[0])
-			if !ok {
-				return nil, fmt.Errorf("toml: key is %s, want string", kv[0].Type())
-			}
-			e, err := toGo(kv[1])
-			if err != nil {
-				return nil, fmt.Errorf("%w (in %s)", err, k)
-			}
-			m[k] = e
-		}
-		return m, nil
-	case starlark.Iterable:
-		l := []any{}
-		for e := range starlark.Elements(v) {
-			e, err := toGo(e)
-			if err != nil {
-				return nil, err
-			}
-			l = append(l, e)
-		}
-		return l, nil
-	}
-	return nil, fmt.Errorf("toml: cannot write %s", v)
-}
-
-func toTOML(v *starlark.Dict) (starlark.Value, error) {
-	m, err := toGo(v)
-	if err != nil {
-		return nil, err
-	}
-	var b bytes.Buffer
-	enc := toml.NewEncoder(&b)
-	enc.Indent = ""
-	err = enc.Encode(m)
-	return starlark.String(b.String()), err
-}
-
 func addBuild(def func(string, builtin)) {
 	def("new_build", bNewBuild)
 	def("load_module", bLoadModule)
@@ -383,9 +329,11 @@ func addBuild(def func(string, builtin)) {
 	def("from_xml", one("from_xml", func(t *starlark.Thread, s string) (starlark.Value, error) { return fromXML(s) }))
 	def("to_toml", func(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
 		var v *starlark.Dict
-		if err := starlark.UnpackArgs("to_toml", args, kw, "value", &v); err != nil {
+		like := ""
+		if err := starlark.UnpackArgs("to_toml", args, kw, "value", &v, "like?", &like); err != nil {
 			return nil, err
 		}
-		return toTOML(v)
+		text, err := toTOML(v, like)
+		return starlark.String(text), err
 	})
 }

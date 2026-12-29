@@ -356,23 +356,7 @@ func TestDownload(t *testing.T) {
 		w.Header().Set("Content-Length", "100")
 		w.Write([]byte("half"))
 	})
-	// a unix socket: a sandbox can have no loopback
-	dir, err := os.MkdirTemp("", "rig")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(dir)
-	srv := httptest.NewUnstartedServer(mux)
-	if srv.Listener, err = net.Listen("unix", filepath.Join(dir, "s")); err != nil {
-		t.Fatal(err)
-	}
-	srv.Start()
-	defer srv.Close()
-	tr := client().Transport.(*http.Transport)
-	defer func(old func(stdctx.Context, string, string) (net.Conn, error)) { tr.DialContext = old }(tr.DialContext)
-	tr.DialContext = func(stdctx.Context, string, string) (net.Conn, error) {
-		return net.Dial("unix", filepath.Join(dir, "s"))
-	}
+	serve(t, mux)
 	get := func(path string) string { return `download("http://test` + path + `", "f"); ` }
 	cases{
 		{get("/file") + `r = read("f")`, `"\x1f\x8b no gzip"`},
@@ -380,4 +364,29 @@ func TestDownload(t *testing.T) {
 		{`bad = attempt(download, "http://test/short", "f"); r = (bad.ok, exists("f"))`, "(False, False)"},
 		{`bad = attempt(download, "http://test/none", "f"); r = ("404" in bad.error, exists("f"))`, "(True, False)"},
 	}.values(t)
+}
+
+// serve gives the answers of h to all requests of the client. It uses a unix socket, because a sandbox
+// can have no loopback
+func serve(t *testing.T, h http.Handler) {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "rig") // short enough for the path of a socket
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewUnstartedServer(h)
+	if srv.Listener, err = net.Listen("unix", filepath.Join(dir, "s")); err != nil {
+		t.Fatal(err)
+	}
+	srv.Start()
+	tr := client().Transport.(*http.Transport)
+	old := tr.DialContext
+	tr.DialContext = func(stdctx.Context, string, string) (net.Conn, error) {
+		return net.Dial("unix", filepath.Join(dir, "s"))
+	}
+	t.Cleanup(func() {
+		tr.DialContext = old
+		srv.Close()
+		os.RemoveAll(dir)
+	})
 }

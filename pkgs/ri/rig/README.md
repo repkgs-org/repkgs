@@ -2,7 +2,7 @@
 
 A small build language in place of nushell in repkgs: Starlark (go.starlark.net) with a small POSIX
 shell inside, in one static binary. The bootstrap, the downloads of sources, the producers in
-`builder/fetch/` and the builder run in it. uptrack, tools and bench are still nu.
+`builder/fetch/`, the builder and the scripts in `tools/` run in it. uptrack, `repkgs` and bench are still nu.
 
 This file is the spec. `go test` runs its examples: `# ->` stands before the value or the output of a
 line, and `# error:` before a part of the message. What has the mark "not there yet" comes with the
@@ -17,7 +17,7 @@ ticket that the mark names, and its example runs from then on.
 | `rig check FILE...` | looks for faults and runs nothing: see The check of files and phases. A file with the name `check` runs as `rig ./check` |
 | `rig check --phases FILE` | the same for the phases of packages, from the JSON of `nix/phases.nix` |
 | `rig build FILE [ARG]...` | builds a package: `rig FILE`, and `load("x.star")` finds what is beside `FILE`. nix/package.nix starts it with `builder/main.star`, which reads the attributes of the derivation. `repkgs dev` gives it arguments, for one phase |
-| `rig tool FILE [ARG]...` | not there yet: rig-tools. `rig FILE` with the module `@host`, for scripts of people |
+| `rig tool FILE [ARG]...` | `rig FILE` with the module `@host`, for scripts of people. `#!/usr/bin/env -S rig tool` starts such a script |
 
 `--path DIR` before `FILE`, `-c` or `check` names a folder for `load`, as often as necessary. The exit code is 0, 1
 after an error, and 2 when the command line is wrong. An error shows the calls that led to it.
@@ -223,7 +223,7 @@ loop(2)  # error: called recursively
 | --- | --- | --- |
 | `from_json(text)` | the value | it is no JSON |
 | `to_json(value, [indent = 0])` | the text. Dicts keep their order. `indent` is the number of spaces for each level | a key is no string, a string is no UTF-8, or JSON has no such value, as for `nan` and infinity |
-| `from_toml(text)` | a dict with its keys sorted. A date is a string with a time and without parts of a second: `2026-12-28` gives `"2026-12-28T00:00:00Z"` | it is no TOML |
+| `from_toml(text)` | a dict with its keys in the order of the file. A date is a string with a time and without parts of a second: `2026-12-28` gives `"2026-12-28T00:00:00Z"` | it is no TOML, or the TOML library loses a key of it |
 | `from_yaml(text)` | the value, with the keys of a dict sorted. A date is a string as in `from_toml`, and no text gives `None` | it is no YAML, a key is no string or comes twice, or it has more than one document |
 | `re_sub(pattern, repl, text)` | the text with each match replaced. `${1}` in `repl` is a group | the pattern is wrong |
 | `re_find(pattern, text)` | the first match and its groups as a tuple of strings, or `None`. A group without a match is `""` | the pattern is wrong |
@@ -231,8 +231,8 @@ loop(2)  # error: called recursively
 | `sha256(text)` | the hash of the bytes, in hex | |
 | `base64_to_hex(text)` | the bytes in hex | it is no base64 with `=` at the end |
 | `from_xml(text)` | the first element as `struct(tag, attrs, children)`. Text is a string in `children`; comments, prefixes of names and text of only spaces are lost | it is no XML |
-| `to_toml(value)` | the text of a dict, with its keys sorted | a key is no string, or TOML has no such value, as for `None` |
-| `cli(commands)` | not there yet: rig-repkgs. Subcommands, flags, `--help` and the exit code of a script for people | |
+| `to_toml(value, [like])` | the text of a dict. `like` is the old text of a file: a key whose value is the same keeps its line, and comments stay. The comments of an entry of `[[tables]]` belong to its position. Keys keep their order, but in each table the values stand before the tables in it. A list of dicts becomes `[[tables]]` | a key is no string, a string is no UTF-8, or TOML has no such value, as for `None` |
+| `cli(commands, [short], [doc], [raw])` | `None`, or it ends rig with an exit code. It calls a function with the `args` of the script: see Scripts for people | the function cannot be a command |
 
 The patterns are those of Go ([RE2](https://github.com/google/re2/wiki/Syntax)), without a look ahead or back.
 `(?m)` makes `^` and `$` match at each line.
@@ -246,7 +246,8 @@ to_json(-float("inf"))  # error: JSON has no -inf
 to_json(sh_out("printf '\\377'"))  # error: no UTF-8
 from_json('{"a": 1.5}')["a"]  # -> 1.5
 from_json("{")  # error: json
-from_toml("b = 1\na = [2026-12-28]")  # -> {"a": ["2026-12-28T00:00:00Z"], "b": 1}
+from_toml("b = 1\na = [2026-12-28]")  # -> {"b": 1, "a": ["2026-12-28T00:00:00Z"]}
+list(from_toml("[z]\nb = 1\na = 2\n[[l]]\ny = 1\nx = 1\n[[l]]\nx = 1\ny = 1")["l"][1])  # -> ["x", "y"]
 from_yaml("b: [1, 1.5, ~]\na: {x: 'yes', y: true}")  # -> {"a": {"x": "yes", "y": True}, "b": [1, 1.5, None]}
 from_yaml("d: 2026-12-28")  # -> {"d": "2026-12-28T00:00:00Z"}
 from_yaml("a: 1\n---\nb: 1")  # error: more than one document
@@ -255,8 +256,11 @@ from_yaml("a: [")  # error: yaml
 x = from_xml("<a b='1'>\n <c>text</c> </a>")
 (x.tag, x.attrs, [(e.tag, e.children) for e in x.children])  # -> ("a", {"b": "1"}, [("c", ["text"])])
 from_xml("<a>")  # error: xml
-from_toml(to_toml({"b": {"c": [1, {"d": True}]}, "a": "x"}))  # -> {"a": "x", "b": {"c": [1, {"d": True}]}}
+to_toml({"b": {"c": [1, {"d": True}]}, "a": "x", "l": [{"n": 1.0}]})  # -> "a = \"x\"\n\n[b]\nc = [1, { d = true }]\n\n[[l]]\nn = 1.0\n"
+old = "# why\n[p]  # x\na = '1' # y\nb = 2\n"
+to_toml({"p": {"a": "1", "b": 3}}, like = old)  # -> "# why\n[p]  # x\na = '1' # y\nb = 3\n"
 to_toml({"a": None})  # error: toml: cannot write None
+to_toml({"re": "\\d", "it's": "a\tb\\"})  # -> "re = '\\d'\n\"it's\" = \"a\\tb\\\\\"\n"
 re_sub("(?m)^v([0-9]+)", "${1}.0", "v1\nv2")  # -> "1.0\n2.0"
 re_find("lib([a-z]+)(x)?", "/libz.so")  # -> ("libz", "z", "")
 re_find("none", "text")  # -> None
@@ -268,13 +272,85 @@ base64_to_hex("AAH/")  # -> "0001ff"
 
 ## The module `@host`
 
-Only `rig tool` has it, so a `load("@host", …)` in a build is an error. All of it is not there yet.
+Only `rig tool` has it, so a `load("@host", …)` in a build is an error.
 
-| Function | Result | Ticket |
+| Function | Result | Errors |
 | --- | --- | --- |
-| `now()`, dates and durations | the clock | rig-bench |
-| a temporary folder | its path | rig-bench |
-| `http_get(url, headers)` | `struct(status, headers, body)`, also for 304 and 403 | rig-uptrack |
+| `now()` | the seconds since 1970, a float. So a duration is a number of seconds | |
+| `format_time(seconds)` | the time as `2026-12-28T23:00:00Z`, always UTC, without parts of a second | it is no number |
+| `parse_time(text)` | the seconds of such a text, of one with another zone, or of a date | it is no date |
+| `temp_dir()` | the path of a new folder in `TMPDIR`. The script removes it | |
+| `http_get(url, [headers])` | `struct(status, headers, body)`, for each answer, also 304 and 403. It follows redirects. The names in `headers` have small letters | no answer, or none in 10 minutes |
+
+```python tool
+load("@host", "format_time", "http_get", "now", "parse_time", "temp_dir")
+
+format_time(parse_time("2026-12-29T01:00:00+01:00"))  # -> "2026-12-29T00:00:00Z"
+parse_time("2026-12-29") - parse_time("2026-12-28")  # -> 86400.0
+parse_time("tomorrow")  # error: no date
+now() > parse_time("2026-01-01")  # -> True
+stat(temp_dir()).kind  # -> "dir"
+http_get("none://x")  # error: unsupported protocol scheme
+```
+
+## Scripts for people
+
+`cli(f)` makes a command of a function, and `cli({"build": build, "test": test})` a script with subcommands. The
+parameters are the arguments. Those after `*` are options: `jobs = 4` is `--jobs 4` or `--jobs=4` and wants a number,
+`json = False` is the switch `--json`, and an option without a default must be there. A `_` in the name is `-`, and one at
+its end is not in the name: `for_` is `--for`. `short = {"j": "json"}` gives `-j`. All after `--` are arguments.
+`raw = ["update"]` names commands that only start another program: such a function has only `*args`, and gets all as it
+is, also options and `--help`.
+
+`--help` prints the documentation of the function, and without a command `cli` lists them all, with `doc` before them.
+A wrong command line ends with exit code 2 and the usage. The function ends the script with what it gives: `None` and
+`True` are exit code 0, `False` is 1, and a number is itself. The text of `fail()` is a message for people, so it comes
+without the calls.
+
+```python greet.star
+def greet(name, *others, times = 1, loud = False):
+    """says hello
+
+    --times N: so often"""
+    for _ in range(times):
+        for n in [name] + list(others):
+            print("HELLO" if loud else "hello", n)
+
+def check(what):
+    if what == "wall":
+        fail("a wall says nothing")
+    return what == "door"
+
+def main():
+    cli({"greet": greet, "check": check}, short = {"n": "times"})
+```
+
+```console
+$ rig greet.star greet you -n 2
+hello you
+hello you
+$ rig greet.star greet --loud -- a -b
+HELLO a
+HELLO -b
+$ rig greet.star greet --help
+usage: greet [-n|--times TIMES] [--loud] NAME [OTHERS]...
+
+says hello
+
+    --times N: so often
+$ rig greet.star greet
+NAME is missing
+usage: greet [-n|--times TIMES] [--loud] NAME [OTHERS]...
+$ rig greet.star check wall
+Error: a wall says nothing
+$ rig greet.star check window || echo "not a door"
+not a door
+$ rig greet.star
+commands:
+  greet [-n|--times TIMES] [--loud] NAME [OTHERS]...
+      says hello
+  check WHAT
+```
 
 ## The shell
 

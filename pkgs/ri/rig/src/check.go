@@ -257,6 +257,14 @@ func (k *checker) file(file string) {
 		switch n := n.(type) {
 		case *syntax.LoadStmt:
 			name := n.ModuleName()
+			if name == hostModule {
+				for _, from := range n.From {
+					if !host().Has(from.Name) {
+						k.report("%s: %s has no %s", from.NamePos, name, from.Name)
+					}
+				}
+				break
+			}
 			p, err := l.find(file, name)
 			if err != nil {
 				k.report("%s: %v", n.Load, err)
