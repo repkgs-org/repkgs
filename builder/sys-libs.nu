@@ -54,7 +54,7 @@ export def check-names [wanted: list<string>, sys: any, cmd: string]: nothing ->
   }
 }
 
-# python packages that build from sdist whenever they appear (fetch/pypi.nu)
+# python packages that build from sdist whenever they appear (fetch/pypi.star)
 export def sdist-packages []: nothing -> list<string> { (tables).python | transpose locked entry | where { $in.entry.pkg? != null } | get locked }
 
 # --- builder side (cargo.nu, go.nu, bundler.nu, pyapp.nu): configure for the libraries present ----

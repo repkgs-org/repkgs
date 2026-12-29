@@ -1,7 +1,7 @@
 // jig: the `cc` behind every package. One static binary; the mode is argv[0]'s basename when it
 // is a symlink (cc c++ rustcwrap gocacheprog reloc-fixup) or argv[1] when run as `jig <mode>`
 // (nix-store, cache, slot). Anything else is the compiler driver + compile cache.
-// Built and configured by bootstrap/{jig,cc}.nu. See the mode headers for details.
+// Built by bootstrap.star beside package.nix, configured by pkgs/ll/llvm/cc.star. See the mode headers for details.
 //
 //   JIG_SOCK  cache socket (default <store>/../var/nix/jigd/socket) Absent -> everything runs uncached
 //   JIG_LOG   one line per invocation: "<hit|hit-fail|miss-*|plain-*> <source> <ms>"

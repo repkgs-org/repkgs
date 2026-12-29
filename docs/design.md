@@ -225,14 +225,14 @@ seed      static musl: nu, LLVM multicall (clang, lld, llvm-ar …), bsdtar, toy
 ```
 
 The seed's clang compiles stage0 and stage1 and nothing that reaches a package: stage1 exists to
-give our own clang (pkgs/ll/llvm/toolchain.nu, all targets, dynamically linked so plugins can load)
+give our own clang (pkgs/ll/llvm/toolchain.star, all targets, dynamically linked so plugins can load)
 a glibc and libc++ to link against, and every target's runtime is then built by it. cmake, by its
-`./bootstrap`, is the one tool LLVM's build needs beyond the seed. Recipes are nu
-(`pkgs/*/bootstrap.nu`). musl, compiler-rt and the C++ runtimes compile from file lists without
-cmake (the one vendored generated file is compiler-rt's per-cpu builtins list). A target is five
-minutes, stage1's llvm thirty once. What differs per target is keyed
-on object format (`platform.binfmt`: elf, macho, coff), and a libc or SDK tells compiler-rt and
-cc its header dirs and driver flags through `etc/cc/` files. RISC-V needed `-mno-relax`.
+`./bootstrap`, is the one tool LLVM's build needs beyond the seed. Recipes are Starlark
+(`pkgs/*/bootstrap.star`), and rig, built by the upstream Go, runs them. musl, compiler-rt and the
+C++ runtimes compile from file lists without cmake (the one vendored generated file is compiler-rt's
+per-cpu builtins list). A target is five minutes, stage1's llvm thirty once. What differs per target
+is keyed on object format (`platform.binfmt`: elf, macho, coff), and a libc or SDK tells compiler-rt
+and cc its header dirs and driver flags through `etc/cc/` files. RISC-V needed `-mno-relax`.
 
 Self-hosting languages: the upstream binary is `<lang>-bootstrap` (prebuilt, relocated, build
 dependency only) and `<lang>` is built from source with it (Go, Rust, GHC, OpenJDK). Zig

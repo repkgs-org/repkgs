@@ -1,5 +1,5 @@
 // Driver mode configuration and link policy: what turns `cc <user args>` into the real clang
-// command line. etc/jig.json next to the binary (pkgs/ll/llvm/cc.nu writes it), a JSON object:
+// command line. etc/jig.json next to the binary (pkgs/ll/llvm/cc.star writes it), a JSON object:
 //   cc          /path/to/real/clang: compiler to exec
 //   fc, fflags  the Fortran compiler and its flags, used when invoked as gfortran/flang/fortran
 //   binfmt      elf | macho | coff

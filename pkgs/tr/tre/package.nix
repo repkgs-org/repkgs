@@ -23,7 +23,7 @@ package {
       run = ''
         sr=${toolchain.sysroot}
         mkdir locale
-        # glibc's own tools keep the build-time interpreter path (pkgs/gl/glibc/bootstrap.nu runs them the same way)
+        # glibc's own tools keep the build-time interpreter path (pkgs/gl/glibc/bootstrap.star runs them the same way)
         I18NPATH=$sr/share/i18n $sr/lib/${platform.interp} --library-path $sr/lib $sr/bin/localedef (
           --no-archive -i en_US -f ISO-8859-1 ./locale/en_US.ISO-8859-1
         )

@@ -1,5 +1,5 @@
 # compiler-rt without cmake: builtins (per-target file list in $list = pkgs/ll/llvm/builtins-*.txt,
-# written by the update.nu next to it), and on ELF crtbegin/crtend plus the profile runtime. Flags
+# written by the update hook next to it), and on ELF crtbegin/crtend plus the profile runtime. Flags
 # are the ones cmake would use. The output is laid out as a clang resource dir (include/ + lib/) so
 # -resource-dir= works.
 load("../../../bootstrap/lib.star", "archive", "base", "cc_fact", "compile", "copy_tree", "item", "note", "parent", "read_list", "target", "target_profile", "unpack")

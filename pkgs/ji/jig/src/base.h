@@ -14,7 +14,7 @@
 
 #include "keys.h"
 
-// Built with libc++ hardening (pkgs/ji/jig/bootstrap.nu): container/span/string_view indexing and
+// Built with libc++ hardening (pkgs/ji/jig/bootstrap.star): container/span/string_view indexing and
 // optional dereference are bounds-checked at runtime and trap, so plain operator[] is safe here.
 namespace jig {
 
@@ -92,7 +92,7 @@ class Stopwatch {
   std::chrono::steady_clock::time_point start_ = std::chrono::steady_clock::now();
 };
 
-// one $JIG_LOG line if set: "<tool>\t<outcome>\t<subject>\t<ms>", summed up by builder/finish.nu
+// one $JIG_LOG line if set: "<tool>\t<outcome>\t<subject>\t<ms>", summed up by builder/finish.star
 void LogOutcome(std::string_view tool, Outcome outcome, std::string_view subject, const Stopwatch& clock);
 
 }  // namespace jig

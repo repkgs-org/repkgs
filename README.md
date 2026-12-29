@@ -251,7 +251,7 @@ everything again.
 
 ```
 pkgs/xx/<name>/   the packages, xx being the first two letters. Some hold more than
-                  package.nix: bootstrap.nu (a toolchain recipe), src/ (in-tree programs), patches
+                  package.nix: bootstrap.star (a toolchain recipe), src/ (in-tree programs), patches
 bootstrap/        seed → stage0 (musl cc) → stage1 (llvm) → stage2 (cc, one per platform)
 nix/              evaluation. package.nix turns a spec into a derivation, build-systems.nix
                   defines each `uses` entry, fetch.nix the lock-file fetchers

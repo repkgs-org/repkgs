@@ -34,7 +34,7 @@ def main():
     sh("ln -s include $out/sdk/Include")
     sh("ln -s lib $out/sdk/Lib")
 
-    # etc/cc/: the libc facts bootstrap/lib.nu documents. clang's msvc driver derives include and lib
+    # etc/cc/: the libc facts bootstrap/lib.star documents. clang's msvc driver derives include and lib
     # paths for the arch from the two roots, for lld-link too. The STL is part of the CRT
     version = glob(out + "/sdk/include/*", dirs = True)[0].split("/")[-1]
     include = "sdk/include/" + version

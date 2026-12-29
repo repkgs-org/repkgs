@@ -1,5 +1,5 @@
 # uptrack hook. builtins-<platform>.txt = the lib/builtins sources cmake would select per target,
-# derived from the pinned llvm-project. pkgs/ll/llvm/compiler-rt.nu compiles that list so stage0
+# derived from the pinned llvm-project. pkgs/ll/llvm/compiler-rt.star compiles that list so stage0
 # needs no cmake.
 
 # list name -> {triple, cmake system name}

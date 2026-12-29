@@ -90,7 +90,7 @@ def main():
     else:
         finish(c, keep_tree = separate)
 
-# --- repkgs dev (tools/repkgs/dev.nu) ---------------------------------------------------------------
+# --- repkgs dev (tools/repkgs) ----------------------------------------------------------------------
 # The same build in a tree that stays, one process for each phase. dev.json in the top folder has what
 # a later phase sees of an earlier one: c.spec and the changes of the environment
 

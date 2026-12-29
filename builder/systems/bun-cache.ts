@@ -3,7 +3,7 @@
 // Versions with a pre-release or build part are not spelled literally: bun replaces those parts
 // by their Wyhash11 (src/install/PackageManager/PackageManagerDirectories.zig), e.g.
 // typescript@5.7.0-beta -> typescript@5.7.0-50d49428a66e9f35@@@1. That hash is why this runs
-// under bun/TS rather than in nu; the algorithm is zig 0.11's std.hash.Wyhash, ported below.
+// under bun/TS rather than in rig; the algorithm is zig 0.11's std.hash.Wyhash, ported below.
 //
 // usage: bun bun-cache.ts <deps dir> <cache dir>     |     bun bun-cache.ts --print <name@version>
 import { mkdirSync, symlinkSync } from "node:fs";
