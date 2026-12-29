@@ -12,10 +12,16 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"go.starlark.net/starlark"
 )
 
-// The test program is also the command `show`: it prints each of its arguments in [ ]
+// The test program is also two commands: `show` prints each of its arguments in [ ], and `rig` is rig
 func TestMain(m *testing.M) {
+	if n := filepath.Base(os.Args[0]); n == "rig" || n == "rig.exe" {
+		main()
+		return
+	}
 	if strings.HasPrefix(filepath.Base(os.Args[0]), "show") {
 		for _, a := range os.Args[1:] {
 			fmt.Printf("[%s]", a)
@@ -26,12 +32,12 @@ func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "rig-test")
 	if err == nil {
 		var self string
-		if self, err = os.Executable(); err == nil {
-			name := "show"
+		self, err = os.Executable()
+		for _, name := range []string{"show", "rig"} {
 			if runtime.GOOS == "windows" {
 				name += ".exe"
 			}
-			if err = os.Link(self, filepath.Join(dir, name)); err != nil {
+			if err == nil && os.Link(self, filepath.Join(dir, name)) != nil {
 				var b []byte
 				if b, err = os.ReadFile(self); err == nil {
 					err = os.WriteFile(filepath.Join(dir, name), b, 0o755)
@@ -58,10 +64,15 @@ func testState(dir string) *state {
 // inRig runs shell text as a phase and gives its output
 func inRig(t *testing.T, dir, text string, vars map[string]string) (string, error) {
 	t.Helper()
-	l := newLoader(testState(dir))
+	return phaseIn(t, newLoader(testState(dir)), text, vars, map[string]module{}, nil)
+}
+
+func phaseIn(t *testing.T, l *loader, text string, vars map[string]string, mods map[string]module, build starlark.Value) (string, error) {
+	t.Helper()
 	th := l.thread()
 	c := ctxOf(th)
-	sh := &shell{t: th, name: "t", st: c.st, vars: map[string]string{}, io: c.io, mods: map[string]module{}}
+	c.build = build
+	sh := &shell{t: th, name: "t", st: c.st, vars: map[string]string{}, io: c.io, mods: mods}
 	for k, v := range vars {
 		sh.vars[k] = v
 	}

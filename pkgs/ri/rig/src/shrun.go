@@ -593,6 +593,11 @@ func (sh *shell) simple(c *simple, asked bool) (code int, err error) {
 	pipe := false
 	if mod, fn, ok := sh.isCall(lit); isLit && ok {
 		code, err = sh.call(mod, fn, args[1:])
+	} else if to, ok := sh.dashed(lit); isLit && ok {
+		mod, fn, _ := strings.Cut(to, ".")
+		if err = fmt.Errorf("the function is %s (a program with this name: `command %s`)", to, lit); sh.mods[mod](fn) == nil {
+			err = fmt.Errorf("the module %s has no %s (a program with this name: `command %s`)", mod, fn, lit)
+		}
 	} else {
 		code, pipe, err = sh.exec(args, isLit, false)
 	}
@@ -720,6 +725,19 @@ func (sh *shell) exec(args []val, lit, direct bool) (code int, pipe bool, err er
 		return code, false, err
 	}
 	return sh.program(args)
+}
+
+// dashRe: mod.go-on, with the name of the function as Nix or a person can write it
+var dashRe = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_-]*)\.([A-Za-z_][A-Za-z0-9_-]*)$`)
+
+// dashed: the name is a call but for a - in it. As a program it would be exit code 127, and an `if` hides that
+func (sh *shell) dashed(name string) (string, bool) {
+	m := dashRe.FindStringSubmatch(name)
+	if m == nil || !strings.Contains(name, "-") {
+		return "", false
+	}
+	mod := strings.ReplaceAll(m[1], "-", "_")
+	return mod + "." + strings.ReplaceAll(m[2], "-", "_"), sh.mods[mod] != nil
 }
 
 func (sh *shell) program(args []val) (int, bool, error) {
@@ -1002,6 +1020,9 @@ func bShPhase(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw [
 	mods, vars := &starlark.Dict{}, &starlark.Dict{}
 	if err := starlark.UnpackArgs(b.Name(), args, kw, "name", &name, "text", &text, "modules?", &mods, "vars?", &vars); err != nil {
 		return nil, err
+	}
+	if _, err := changing(t); err != nil {
+		return nil, fmt.Errorf("sh_phase: %w", err)
 	}
 	c := ctxOf(t)
 	sh := &shell{t: t, name: name, st: c.st, vars: map[string]string{}, io: c.io, mods: map[string]module{}, echo: true}

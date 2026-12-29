@@ -34,7 +34,7 @@ func result(t *testing.T, src string) (string, string) {
 		t.Fatal(err)
 	}
 	st := testState(dir + "/work")
-	vals, err := newLoader(st, dir).file(filepath.Join(dir, "t.star"))
+	vals, err := newLoader(st, dir).file(filepath.Join(dir, "t.star"), false)
 	if err != nil {
 		return "", err.Error()
 	}
@@ -235,6 +235,8 @@ func TestLoad(t *testing.T) {
 		"pkg/main.star":   "load('core.star', 'f')\nload('x/two.star', 'g')\nload('./beside.star', 'b')\ndef main(): write('out', read('out') + ' '.join([f(), g(), b()]) + '\\n')\nwrite('out', 'top\\n')\n",
 		"pkg/wrong.star":  "load('beside.star', 'b')\n", "pkg/up.star": "load('a/../../beside.star', 'b')\n",
 		"pkg/self.star": "load('./other.star', 'x')\ny = 1\n", "pkg/other.star": "load('./self.star', 'y')\nx = 1\n",
+		"pkg/sets.star": "def f(): setenv(X = 1)\nsetenv(X = 1)\n", "pkg/byload.star": "load('./sets.star', 'f')\n",
+		"pkg/phase.star": "def g(): pass\nsh_phase('p', 'export X=1')\n", "pkg/byphase.star": "load('./phase.star', 'g')\n",
 		"pkg/uses.star":    "load('./main.star', 'main')\n",
 		"pkg/dyn-drv.star": "def add(): return 'added'\n", "pkg/dash.star": "load('./dyn-drv.star', 'add')\ndef main(): sh('dyn_drv.add > out')\n",
 	})
@@ -249,7 +251,7 @@ func TestLoad(t *testing.T) {
 			t.Errorf("%s: got %q %v, want %q", file, got, err, want)
 		}
 	}
-	for file, want := range map[string]string{"wrong.star": "is ./beside.star", "up.star": "no name below", "self.star": "load each other"} {
+	for file, want := range map[string]string{"byload.star": "setenv: not at the top level", "byphase.star": "sh_phase: not at the top level", "wrong.star": "is ./beside.star", "up.star": "no name below", "self.star": "load each other"} {
 		if _, err := run(file); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got %v, want %q", file, err, want)
 		}
@@ -344,7 +346,7 @@ if glob("out/**/*") != ["out/bin/prog.exe"]: fail(glob("out/**/*"))
 if read("out/bin/prog.exe") != "hi there\n": fail("content")
 `})
 	lib, _ := filepath.Abs("lib")
-	if _, err := newLoader(testState(dir), lib).file(filepath.Join(dir, "t.star")); err != nil {
+	if _, err := newLoader(testState(dir), lib).file(filepath.Join(dir, "t.star"), false); err != nil {
 		t.Fatal(err)
 	}
 }
