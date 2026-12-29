@@ -90,7 +90,7 @@ func TestSpecExamples(t *testing.T) {
 	}
 	ran := 0
 	for _, b := range all {
-		if b.info == "not there yet" || b.lang == "" || b.lang == "nix" || strings.HasSuffix(b.info, ".star") {
+		if b.info == "not there yet" || b.lang == "" || b.lang == "nix" || b.lang == "json" || strings.HasSuffix(b.info, ".star") {
 			continue
 		}
 		ran++

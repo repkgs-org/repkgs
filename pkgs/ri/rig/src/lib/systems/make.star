@@ -55,7 +55,7 @@ def build(c):
 def test(c):
     sh(
         'make -j"$n" VERBOSE=1 "$@"',
-        n=c.test_jobs,
+        n=c.njobs,
         *(c.options.make.testTarget + flags(c)),
     )
 

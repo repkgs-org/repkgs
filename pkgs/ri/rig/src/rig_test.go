@@ -6,8 +6,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-
-	"go.starlark.net/starlark"
 )
 
 // files writes a small tree and gives its root
@@ -315,21 +313,6 @@ func TestRecursion(t *testing.T) {
 	}.values(t)
 }
 
-func TestCheck(t *testing.T) {
-	dir := files(t, map[string]string{"good.star": "def f(x):\n  return f(sh_out('a'))\n", "bad.star": "\ny = z\n", "while.star": "def f(x):\n  while x: x -= 1\n"})
-	known := universe()
-	known["args"] = starlark.None
-	if err := check(dir+"/good.star", known); err != nil {
-		t.Error(err)
-	}
-	if err := check(dir+"/while.star", known); err == nil || !strings.Contains(err.Error(), "while.star:2:3: ") || !strings.Contains(err.Error(), "while loop") {
-		t.Error(err)
-	}
-	if err := check(dir+"/bad.star", known); err == nil || !strings.Contains(err.Error(), "bad.star:2:5: undefined: z") {
-		t.Error(err)
-	}
-}
-
 // the port of make.nu builds, tests and installs a project
 func TestMake(t *testing.T) {
 	if _, err := testState("/").look("make"); err != nil {
@@ -344,7 +327,7 @@ write("configure", "#!/bin/sh\necho \"$MAKEFLAGS $1\" > conf\n")
 write("Makefile", "all:\n\techo $(V) > prog.exe\ncheck:\n\tgrep -q hi prog.exe\ninstall:\n\tmkdir -p $(PREFIX)/bin\n\tcp prog $(PREFIX)/bin/\n")
 out = getenv("PWD") + "/out"
 o = {k: v["default"] for k, v in OPTIONS.items()} | dict(flags = ["V=hi there"], programs = ["prog"])
-c = struct(out = out, njobs = 2, test_jobs = 1, platform = struct(exe = ".exe", cross = False), options = struct(make = struct(**o)))
+c = struct(out = out, njobs = 2, platform = struct(exe = ".exe", cross = False), options = struct(make = struct(**o)))
 setup(c)
 [f(c) for f in [configure, build, test, install]]
 if read("conf") != "-j2 --prefix=%s\n" % out: fail(read("conf"))

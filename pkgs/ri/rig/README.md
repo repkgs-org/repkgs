@@ -14,11 +14,12 @@ ticket that the mark names, and its example runs from then on.
 | --- | --- |
 | `rig FILE [ARG]...` | runs the file, then its function `main` when it has one. `args` has the arguments |
 | `rig -c TEXT [ARG]...` | the same with the text of a file |
-| `rig check FILE...` | reads each file and looks for wrong syntax and names that nobody defines. Runs nothing, and does not read what `load` names. A file with the name `check` runs as `rig ./check` |
-| `rig build FILE` | builds a package: `rig FILE`, and `load("x.star")` finds what is beside `FILE`. nix/package.nix starts it with `builder/main.star`, which reads the attributes of the derivation |
+| `rig check FILE...` | looks for faults and runs nothing: see The check of files and phases. A file with the name `check` runs as `rig ./check` |
+| `rig check --phases FILE` | the same for the phases of packages, from the JSON of `nix/phases.nix` |
+| `rig build FILE [ARG]...` | builds a package: `rig FILE`, and `load("x.star")` finds what is beside `FILE`. nix/package.nix starts it with `builder/main.star`, which reads the attributes of the derivation. `repkgs dev` gives it arguments, for one phase |
 | `rig tool FILE [ARG]...` | not there yet: rig-tools. `rig FILE` with the module `@host`, for scripts of people |
 
-`--path DIR` before `FILE` or `-c` names a folder for `load`, as often as necessary. The exit code is 0, 1
+`--path DIR` before `FILE`, `-c` or `check` names a folder for `load`, as often as necessary. The exit code is 0, 1
 after an error, and 2 when the command line is wrong. An error shows the calls that led to it.
 
 ```python hello.star
@@ -535,38 +536,60 @@ par(lambda n: c.set_spec("name", n), ["y"])  # error: not in a function that par
 
 - **Shell text.** A plain value can stand in the text: `${platform.cpu}`. A value that can have a quote, a space
   or a `$` goes through `env.NAME`, and the text has `$NAME`. A list of store paths can stand after `for d in`.
-- **A function in a `.star` file** (a proposal, not there yet: rig-builder). A string goes through `env.NAME` and
-  `getenv`. All else, above all a list, goes through a new field `vars` of `package.nix`. It arrives as JSON,
-  so a list stays a list:
+- **A function in a `.star` file.** The shell text of the phase calls it with the values as arguments, and a list
+  is more words. `--` stands before them, so that a flag is no option of the function:
 
 ```nix
-vars = { inherit toolchain; target = [ "a" "b" ]; };    # package.nix
+run = "flang_rt.gfortran ${toolchain} -- ${lib.join " " target}";    # package.nix
 ```
 
-```python not there yet
-def headers(c):
-    for t in c.spec["vars"]["target"]:
-        sh('make "$t"', t = t)
+```python
+def gfortran(c, toolchain, *target):
+    sh('"$t/bin/cc" "$@"', t = toolchain, *target)
 ```
 
-### The check of all phases
+The `.star` files of a package are in the folder of its `package.nix`. A `variant` has those of its base: the module of
+`flang-rt` is `pkgs/ll/llvm/flang_rt.star`. An inline phase has a module when its text has `name.` in it, or when
+the list of phases names it.
 
-A proposal, not there yet: rig-phases-check. `rig check --phases FILE` reads JSON that Nix writes: a list with one
-entry for each package and platform.
+### The check of files and phases
 
-```python not there yet
+`rig check` runs nothing, so it finds only what the text shows. It is in treefmt, for all `.star` files:
+
+- wrong syntax, also in the text of `sh`, `sh_out`, `sh_ok` and `sh_result`, and `while`
+- a name that nobody defines, and a name in `load` that the file does not have
+- `make.biuld`, when `make` is a struct that the file or a loaded one makes with `struct(…)`
+- `c.optons`, when `c` is a parameter
+- in shell text: `mod.fn_name` that the module does not have, and a variable with a small first letter that no
+  argument and no line of the text sets. `${x:-y}` is no fault
+
+It does not see a text that the script puts together, a recursion, or a name with a capital: that is the
+environment, and only the build knows it. In shell text a name with a dot whose first part is no module, such as
+`cor.tool`, counts as a program.
+
+`rig check --phases FILE` does it for each phase of each package. `nix/phases.nix` writes the JSON, and the check
+`package-phases` in `nix/checks.nix` runs it:
+
+```json
 [{
     "package": "jq",
     "platform": "x86_64-linux",
-    "uses": ["autotools"],
     "env": ["CFLAGS"],
-    "modules": {"core": "/nix/store/…/core.star"},
-    "phases": [{"name": "autotools.build"}, {"name": "sh-alias", "run": "ln -s bash \"$out/bin/sh\""}],
+    "modules": {"autotools": "/nix/store/…/systems/autotools.star"},
+    "phases": ["autotools.build", {"name": "sh-alias", "run": "ln -s bash \"$out/bin/sh\""}]
 }]
 ```
 
-`modules` has the path of each file, so rig searches for none. A name in the list of phases is checked as a call in
-shell text is.
+`modules` has all that shell text can call, with the build systems in `uses`. A name in the list of phases is
+checked as a call. What an inline phase exports is known in all of them. The shell text in `pyapp.overrides.*.run`
+is no phase, so nothing checks it.
+
+```console
+$ rig -c 'write("bad.star", "def f(c):\n    sh(\"echo $x\")\n    return c.optons\n")'
+$ rig check bad.star
+bad.star:2: nobody sets $x
+bad.star:3:14: the build c has no optons
+```
 
 ## Source
 

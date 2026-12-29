@@ -150,26 +150,26 @@ func (l *loader) script(file string, text *string) (err error) {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: rig [--path DIR]... (FILE | -c TEXT) [ARG]...    run a file, then its function main\n       rig build FILE    the same, for builder/main.star: load finds what is beside it\n       rig check FILE...    parse and resolve names, run nothing")
+	fmt.Fprintln(os.Stderr, "usage: rig [--path DIR]... (FILE | -c TEXT) [ARG]...    run a file, then its function main\n       rig build FILE [ARG]...    the same, for builder/main.star: load finds what is beside it\n       rig [--path DIR]... check (FILE... | --phases JSON)    find wrong names, run nothing")
 	os.Exit(2)
+}
+
+// folders takes the --path options from the start of args
+func folders(args []string) (path, rest []string) {
+	for len(args) > 1 && args[0] == "--path" {
+		path, args = append(path, args[1]), args[2:]
+	}
+	return path, args
 }
 
 func main() {
 	args := os.Args[1:]
-	if len(args) > 0 && args[0] == "check" {
-		if len(args) == 1 {
+	if path, rest := folders(args); len(rest) > 0 && rest[0] == "check" {
+		if len(rest) == 1 {
 			usage()
 		}
-		bad := false
-		known := universe()
-		known["args"] = none
-		for _, file := range args[1:] {
-			if err := check(file, known); err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				bad = true
-			}
-		}
-		if bad {
+		if bad := checkAll(path, rest[1:]); len(bad) > 0 {
+			fmt.Fprintln(os.Stderr, strings.Join(bad, "\n"))
 			os.Exit(1)
 		}
 		return
@@ -187,10 +187,10 @@ func main() {
 	l := newLoader(st)
 	// rig build DIR/main.star: the modules of a package load those of the builder by name
 	if len(args) > 0 && args[0] == "build" {
-		if len(args) != 2 {
+		if len(args) < 2 {
 			usage()
 		}
-		args = []string{"--path", filepath.Dir(args[1]), args[1]}
+		args = append([]string{"--path", filepath.Dir(args[1])}, args[1:]...)
 	}
 	for len(args) > 1 && args[0] == "--path" {
 		dir, err := filepath.Abs(args[1])
@@ -223,19 +223,6 @@ func main() {
 	if err := l.script(file, text); err != nil {
 		die(err)
 	}
-}
-
-func check(file string, known starlark.StringDict) error {
-	src, err := os.ReadFile(file)
-	if err != nil {
-		return err
-	}
-	f, err := options.Parse(file, src, 0)
-	if err != nil {
-		return err
-	}
-	_, err = starlark.FileProgram(f, known.Has)
-	return err
 }
 
 // die shows the calls of the innermost error: a function that shell text called has more of them than
