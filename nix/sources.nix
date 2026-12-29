@@ -1,4 +1,4 @@
-# Reads a sources.toml (docs/uptrack.md). URL templates expand like pkgs/up/uptrack/src/pipeline.nu `expand`.
+# Reads a sources.toml (docs/uptrack.md). URL templates expand like pkgs/up/uptrack/src/pipeline.star `expand`.
 # `rig` (pkgs/ri/rig/build.nix) downloads, and `unpacker`, a store path with bin/bsdtar (the seed), unpacks.
 # What needs no unpacking is read without them: the seed itself (a .nar) and the Go that builds rig.
 {

@@ -67,7 +67,7 @@ let
   };
   # On PATH after the toolchain and the build systems' tools. GNU userland precedes the seed because
   # build scripts in the wild need more than toybox. llvm brings the object tools, the seed bsdtar,
-  # nu, sh. `bootstrap` is what the base userland itself is built with (`bootstrapTools = true`).
+  # sh. `bootstrap` is what the base userland itself is built with (`bootstrapTools = true`).
   baseTools = {
     full =
       (with buildPkgs; [

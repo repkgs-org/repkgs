@@ -2,7 +2,8 @@
 
 A small build language in place of nushell in repkgs: Starlark (go.starlark.net) with a small command
 language inside, in one static binary. The command language is the same in the phases of a `package.nix` and in
-`sh()` of a `.star` file: see The shell. It takes the place of nushell step by step.
+`sh()` of a `.star` file: see The shell. The bootstrap, the downloads of sources, the producers in
+`builder/fetch/`, the builder, uptrack and the scripts in `tools/` and `bench/` run in it.
 
 This file is the spec. `go test` runs its examples: `# ->` stands before the value or the output of a
 line, and `# error:` before a part of the message. What has the mark "not there yet" comes with the

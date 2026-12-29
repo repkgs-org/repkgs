@@ -6,49 +6,18 @@
 let
   rig = import ./nix/rig.nix { inherit pkgs; };
   llvm = pkgs.llvmPackages_23;
-  # nu's own parser/type checker over each file (authoritative). Fails on any error diagnostic.
-  # cell-path-types: `$rec.field` takes the field's declared type instead of `any`, so typed
-  # records are checked where they are used, not just where they are built
-  nu-typecheck = pkgs.writeShellScript "nu-typecheck" ''
-    status=0
-    for f in "$@"; do
-      out=$(${pkgs.nushell}/bin/nu --no-config-file --include-path "$PWD/builder:$PWD/tests/builder/lib:$PWD/pkgs/up/uptrack/src" "--experimental-options=[cell-path-types]" --ide-check 50 "$f" | ${pkgs.jq}/bin/jq -r 'select(.type == "diagnostic" and .severity == "Error") | "\(.span.start): \(.message)"')
-      if [ -n "$out" ]; then printf '%s:\n%s\n' "$f" "$out" >&2; status=1; fi
-    done
-    exit $status
-  '';
   # statix checks one path per call
   statix-each = pkgs.writeShellScript "statix-each" ''
     status=0
     for f in "$@"; do ${pkgs.statix}/bin/statix check -c ${./statix.toml} "$f" || status=1; done
     exit $status
   '';
-  # ast-grep: nu via the tree-sitter grammar nushell maintains (lints/nu/), nix is built in (lints/nix/)
-  sgconfig = pkgs.writeText "sgconfig.yml" (
-    builtins.toJSON {
-      ruleDirs = [
-        "${./lints/nu}"
-        "${./lints/nix}"
-      ];
-      customLanguages.nu = {
-        libraryPath = "${pkgs.tree-sitter-grammars.tree-sitter-nu}/parser";
-        extensions = [ "nu" ];
-        expandoChar = "_";
-      };
-      # the script of nuFiles that has no extension. ast-grep matches it on the file name only
-      languageGlobs.nu = [
-        "**/uptrack"
-      ];
-    }
-  );
+  # ast-grep with the rules for nix in lints/nix/
+  sgconfig = pkgs.writeText "sgconfig.yml" (builtins.toJSON { ruleDirs = [ "${./lints/nix}" ]; });
   starFiles = [
     "*.star"
     "tools/repkgs/repkgs"
     "tools/target-test"
-  ];
-  nuFiles = [
-    "*.nu"
-    "pkgs/up/uptrack/src/uptrack"
   ];
 in
 pkgs.treefmt.withConfig {
@@ -112,6 +81,8 @@ pkgs.treefmt.withConfig {
           "builder"
           "--path"
           "tests/builder/lib"
+          "--path"
+          "pkgs/up/uptrack/src"
           "check"
         ];
         includes = starFiles;
@@ -137,26 +108,21 @@ pkgs.treefmt.withConfig {
       };
       # one entry per line, sorted, so additions merge textually (.gitattributes merge=union)
       locks = {
-        command = "${pkgs.nushell}/bin/nu";
+        command = "${rig}/bin/rig";
         options = [
-          "--no-config-file"
-          "pkgs/up/uptrack/src/locks.nu"
+          "tool"
+          "pkgs/up/uptrack/src/locks.star"
         ];
         includes = [ "locks/*.toml" ];
       };
-      # nu has no stable formatter, this only checks (parse + types with the nu that runs builds).
-      nu-typecheck = {
-        command = "${nu-typecheck}";
-        includes = nuFiles;
-      };
-      nu-ast-grep = {
+      nix-ast-grep = {
         command = "${pkgs.ast-grep}/bin/ast-grep";
         options = [
           "scan"
           "--config=${sgconfig}"
           "--report-style=short"
         ];
-        includes = nuFiles ++ [ "pkgs/*/*/*.nix" ];
+        includes = [ "pkgs/*/*/*.nix" ];
       };
     };
   };

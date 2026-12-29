@@ -6,8 +6,7 @@
 pkgs.mkShell {
   packages = [
     (import ./treefmt.nix { inherit pkgs; })
-    (import ./nix/rig.nix { inherit pkgs; }) # the scripts in tools/
-    pkgs.nushell
+    (import ./nix/rig.nix { inherit pkgs; }) # uptrack and the scripts in tools/
     pkgs.libarchive # bsdtar, uptrack's prefetch unpacks like nix/sources.nix does
     pkgs.taplo # uptrack writes sources.toml the way treefmt formats it
   ];

@@ -114,25 +114,25 @@ plan entry: the `version:` line our build prints, closure size delta, test resul
 
 ## Custom stages
 
-Without an `update.nu` a package needs nothing beyond `sources.toml`: versions come from the
+Without an `update.star` a package needs nothing beyond `sources.toml`: versions come from the
 purl's datasource (github, gitlab, pypi, cargo, npm, hackage, gnu, `generic` with `?url=`, and
 two vendor feeds: `visualstudio` for the VS release manifest, `applesdk` for the macOS software
 update catalog), every `[[source]].url` gets `{version}` and the other `[pin]` keys substituted and prefetched, missing
 lock files are detected and generated, verify builds it. That is the path for most packages.
-`pkgs/xx/<name>/update.nu` exists only to replace a stage. It is a nu module exporting any of:
+`pkgs/xx/<name>/update.star` exists only to replace a stage. It is a rig module that has any of:
 
-```nu
-export def resolve [pkg: record]: nothing -> table                 # → [{version tag? date? prerelease url? sha256? …}], extra keys land in [pin]
-export def files   [entry: record]: nothing -> record              # → {relative path: content}, written after the pin
-export def verify  [entry: record]: nothing -> record              # → {verified log? ...} instead of nix-build
+```python
+def resolve(pkg): …   # → [{version tag? date? prerelease url? sha256? …}], extra keys land in [pin]
+def files(entry): …   # → {relative path: content}, written after the pin
+def verify(pkg): …    # → {verified log? …} instead of nix-build
 ```
 
-uptrack runs the hook in a fresh `nu` with `uptrack/src` on the module path (`use datasource.nu`,
-`use http.nu`, `use version.nu` work), passes records as arguments and reads JSON from stdout;
-stderr is shown. Hooks never write files themselves and only run after the watch fired, so the
-skim stays cheap. Anything else exported is an error. `uptrack list` shows which stages a
-package overrides. Examples: `pkgs/ll/llvm/update.nu` exports `files` to regenerate the per-cpu
-compiler-rt source lists from the new tarball, `pkgs/ru/rust-bootstrap/update.nu` exports
+uptrack loads the hook into its own process, with `uptrack/src` in the folders of `--path`:
+`load("datasource.star", "versions")` works, also in another tree (`$UPTRACK_ROOT`), and so do
+`http.star`, `purl.star` and `version.star`. Records are dicts. Hooks never write files themselves and only run after the watch fired, so the
+skim stays cheap. Any other name is an error, unless it starts with `_`. `uptrack list` shows which stages a
+package overrides. Examples: `pkgs/ll/llvm/update.star` has `files` to regenerate the per-cpu
+compiler-rt source lists from the new tarball, `pkgs/ru/rust-bootstrap/update.star` has
 `resolve` so the bootstrap compiler is the one rust's `src/stage0` names, not the newest.
 
 ## Reports
@@ -162,6 +162,16 @@ uptrack lock [names] [--prune]           fill locks/<eco>.toml for packages with
 uptrack init <dir> <purl> <url-template> new sources.toml, pinned to upstream's newest
 ```
 
-About 700 lines of nu in `pkgs/up/uptrack/src/`: purl, version comparison, datasources
+About 1000 lines of Starlark for [rig](../pkgs/ri/rig/README.md) in `pkgs/up/uptrack/src/`: purl, version comparison, datasources
 (github, gitlab, pypi, crates, npm, hackage, gnu, generic listing), cached http, the pipeline,
-locks (go, hackage, luarocks), CLI. Not built: advisory/libyear reports, grouped updates.
+locks (go, hackage, luarocks), CLI. `uptrack` needs `rig` on PATH, as `nix-shell` has it. Not built: advisory/libyear reports, grouped updates.
+
+## The Go modules of rig
+
+uptrack runs in rig, and rig does not build after a change of its `go.sum` until `locks/go.toml` has the new modules.
+A shell that is open already has the rig from before. In a new one, take the shell of the last commit:
+
+```console
+$ nix-shell -E 'import (builtins.fetchGit { url = ./.; ref = "HEAD"; } + "/shell.nix") { }' \
+    --run 'pkgs/up/uptrack/src/uptrack lock rig'
+```

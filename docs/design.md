@@ -13,7 +13,7 @@ ELF post-processor, **jigd** the per-machine daemon behind it (compile cache, bu
    against nixpkgs on the shared packages in [eval.md](eval.md).
 2. **Relocatable outputs.** No output contains its own store path. Every derivation is
    content-addressed, so early cut-off works by default, and a closure runs from any directory.
-3. **Nushell builders.** Structured data, real errors, and a seed of a few static binaries.
+3. **Builders in rig.** Structured data, real errors, and a seed of a few static binaries.
 4. **One toolchain.** One LLVM targets every platform. Cross is an argument to the set.
 5. **A compile cache under Nix.** Editing a recipe recompiles what changed, not everything after it.
 
