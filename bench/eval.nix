@@ -1,4 +1,4 @@
-# bench/eval.nu's expressions: `pairs` (our supported packages that have a nixpkgs twin),
+# bench/eval.star's expressions: `pairs` (our supported packages that have a nixpkgs twin),
 # `ours`/`theirs` <names-json> (those as one attrset of derivations, what nix-instantiate walks)
 let
   repo = ../.;

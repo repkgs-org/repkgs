@@ -68,7 +68,7 @@ of 17 in the thunk ratio is nixpkgs writing that many more derivations for the s
 ## Reproducing
 
 ```console
-$ bench/eval.nu --save eval.json
+$ bench/eval.star --save eval.json
 $ nix-shell -p 'python3.withPackages (p: [ p.matplotlib ])' --run 'bench/eval-plot.py eval.json out/'
 ```
 
