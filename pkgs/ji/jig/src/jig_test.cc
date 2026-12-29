@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <initializer_list>
 #include <print>
 #include <string>
@@ -44,6 +45,9 @@ auto V(std::initializer_list<const char*> items) -> std::vector<std::string> { r
   JIG_STORE_DIR "/9123456789abcdfghijklmnpqrsvwxyz-openssl"  // NOLINT(cppcoreguidelines-macro-usage): setenv
                                                              // before statics
 constexpr std::string_view kVendor = VENDOR_ROOT;
+// one library in two builds, named by store path
+#define ZLIB_A JIG_STORE_DIR "/1111111111111111111111111111111z-zlib-1.3"  // NOLINT(cppcoreguidelines-macro-usage)
+#define ZLIB_B JIG_STORE_DIR "/2222222222222222222222222222222z-zlib-1.3"  // NOLINT(cppcoreguidelines-macro-usage)
 
 void TestBase() {
   assert(jig::SplitWhitespace("  a  b\tc\n") == V({"a", "b", "c"}));
@@ -515,6 +519,67 @@ void TestGoCache() {
   assert(jig::Base64Decode("YWI=") == "ab");
 }
 
+// each input that Go's action IDs leave out moves the id, and nothing else does
+void TestGoToolchainId() {
+  const fs::path root = "/tmp/jig_test.go";
+  fs::remove_all(root);
+  const auto put = [](const fs::path& path, std::string_view text) -> void {
+    fs::create_directories(path.parent_path());
+    assert(WriteFile(path, text));
+  };
+  const fs::path tools = root / "tool";
+  for (const char* tool : {"asm", "cgo", "compile", "link"}) {
+    put(tools / tool, tool);
+  }
+  // two toolchains with the same jig: only their paths differ
+  put(root / "cc-a/bin/cc", "jig");
+  put(root / "cc-b/bin/cc", "jig");
+  const std::string path = jig::Env("PATH");
+  const auto env = [](const char* name, const std::string& value) -> void {
+    setenv(name, value.c_str(), 1);  // NOLINT(concurrency-mt-unsafe)
+  };
+  const auto toolchain_id = [] -> std::string {
+    jig::CacheClient cache;
+    return jig::GoToolchainId(cache).hex();
+  };
+  env("GOTOOLDIR", tools.string());
+  env("CC", "cc -m64");
+  env("CXX", "c++");
+  env("PATH", (root / "cc-a/bin").string());
+  env("PKGS_CC", R"({"/cc":{"cflags":["-O2"]}})");
+  env("PKG_CONFIG_PATH", "");
+  const std::string before = toolchain_id();
+  assert(toolchain_id() == before);
+
+  env("PATH", (root / "cc-b/bin").string());
+  assert(toolchain_id() != before);
+  env("PATH", (root / "cc-a/bin").string());
+
+  // dependencies are named by store path, and the path must count
+  for (const char* dep : {ZLIB_A, ZLIB_B}) {
+    env("PKGS_CC", std::format(R"({{"/cc":{{"cflags":["-O2","-isystem{}/include"]}}}})", dep));
+    assert(toolchain_id() != before);
+  }
+  const std::string with_zlib_b = toolchain_id();
+  env("PKGS_CC", R"({"/cc":{"cflags":["-O2","-isystem)" ZLIB_A R"(/include"]}})");
+  assert(toolchain_id() != with_zlib_b);
+  env("PKGS_CC", R"({"/cc":{"cflags":["-O2"]}})");
+
+  env("PKG_CONFIG_PATH", ZLIB_A "/lib/pkgconfig");
+  assert(toolchain_id() != before);
+  env("PKG_CONFIG_PATH", "");
+
+  put(tools / "compile", "compile, patched, same version");
+  assert(toolchain_id() != before);
+  put(tools / "compile", "compile");
+  assert(toolchain_id() == before);
+
+  for (const char* name : {"GOTOOLDIR", "CC", "CXX", "PKGS_CC", "PKG_CONFIG_PATH"}) {
+    unsetenv(name);  // NOLINT(concurrency-mt-unsafe)
+  }
+  env("PATH", path);
+}
+
 void TestBinaryImage() {
   constexpr size_t kEhdrSize = 64;
   std::string bytes(kEhdrSize, '\0');
@@ -699,6 +764,7 @@ auto main() -> int {
   TestDepInfo();
   TestRustInvocation();
   TestGoCache();
+  TestGoToolchainId();
   TestBinaryImage();
   TestMachOFixup();
   TestNixStore();
