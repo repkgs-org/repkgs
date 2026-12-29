@@ -2,10 +2,14 @@
 # `treefmt.withConfig` so every tool is pinned here and shell.nix only carries the wrapper.
 {
   pkgs,
-  # nix/checks.nix: inside a build there is no evaluator for package-scripts (it instantiates the set)
-  evaluates ? true,
 }:
 let
+  rig = import ./pkgs/ri/rig/build.nix {
+    inherit (pkgs.stdenv.hostPlatform) system;
+    sh = "${pkgs.runtimeShell}";
+    bsdtar = "${pkgs.libarchive}/bin/bsdtar";
+    goroot = "${pkgs.go}/share/go";
+  };
   llvm = pkgs.llvmPackages_23;
   # nu's own parser/type checker over each file (authoritative). Fails on any error diagnostic.
   # cell-path-types: `$rec.field` takes the field's declared type instead of `any`, so typed
@@ -104,6 +108,18 @@ pkgs.treefmt.withConfig {
         ];
         includes = [ "*.star" ];
       };
+      # check only: wrong syntax and wrong names, also in shell text
+      starlark-names = {
+        command = "${rig}/bin/rig";
+        options = [
+          "--path"
+          "builder"
+          "--path"
+          "tests/builder/lib"
+          "check"
+        ];
+        includes = [ "*.star" ];
+      };
       python = {
         command = "${pkgs.ruff}/bin/ruff";
         options = [ "format" ];
@@ -136,17 +152,6 @@ pkgs.treefmt.withConfig {
       nu-typecheck = {
         command = "${nu-typecheck}";
         includes = nuFiles;
-      };
-      # the nu that package.nix assembles from package.nix, its modules and the build systems
-      package-scripts = pkgs.lib.mkIf evaluates {
-        command = "${pkgs.nushell}/bin/nu";
-        options = [
-          "--no-config-file"
-          "lints/package-scripts.nu"
-        ];
-        includes = [
-          "pkgs/*/*/package.nix"
-        ];
       };
       nu-ast-grep = {
         command = "${pkgs.ast-grep}/bin/ast-grep";
