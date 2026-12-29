@@ -1,6 +1,10 @@
 package main
 
 import (
+	stdctx "context"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -313,7 +317,7 @@ func TestRecursion(t *testing.T) {
 	}.values(t)
 }
 
-// the port of make.nu builds, tests and installs a project
+// make.star builds, tests and installs a project
 func TestMake(t *testing.T) {
 	if _, err := testState("/").look("make"); err != nil {
 		if os.Getenv("RIG_NO_MAKE") == "" && runtime.GOOS == "linux" {
@@ -338,4 +342,42 @@ if read("out/bin/prog.exe") != "hi there\n": fail("content")
 	if _, err := newLoader(testState(dir), lib).file(filepath.Join(dir, "t.star"), false); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// download follows redirects, keeps a compressed answer as it is, and leaves no file after an error
+func TestDownload(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/file", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Write([]byte("\x1f\x8b no gzip"))
+	})
+	mux.Handle("/old", http.RedirectHandler("/file", http.StatusFound))
+	mux.HandleFunc("/short", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		w.Write([]byte("half"))
+	})
+	// a unix socket: a sandbox can have no loopback
+	dir, err := os.MkdirTemp("", "rig")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	srv := httptest.NewUnstartedServer(mux)
+	if srv.Listener, err = net.Listen("unix", filepath.Join(dir, "s")); err != nil {
+		t.Fatal(err)
+	}
+	srv.Start()
+	defer srv.Close()
+	tr := client().Transport.(*http.Transport)
+	defer func(old func(stdctx.Context, string, string) (net.Conn, error)) { tr.DialContext = old }(tr.DialContext)
+	tr.DialContext = func(stdctx.Context, string, string) (net.Conn, error) {
+		return net.Dial("unix", filepath.Join(dir, "s"))
+	}
+	get := func(path string) string { return `download("http://test` + path + `", "f"); ` }
+	cases{
+		{get("/file") + `r = read("f")`, `"\x1f\x8b no gzip"`},
+		{get("/old") + `r = read("f")`, `"\x1f\x8b no gzip"`},
+		{`bad = attempt(download, "http://test/short", "f"); r = (bad.ok, exists("f"))`, "(False, False)"},
+		{`bad = attempt(download, "http://test/none", "f"); r = ("404" in bad.error, exists("f"))`, "(True, False)"},
+	}.values(t)
 }

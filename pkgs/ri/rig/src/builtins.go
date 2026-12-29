@@ -488,6 +488,13 @@ func universe() starlark.StringDict {
 		}
 		return none, os.WriteFile(stateOf(t).abs(path), []byte(text), 0o644)
 	})
+	def("download", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
+		var url, to string
+		if err := starlark.UnpackArgs("download", args, kw, "url", &url, "to", &to); err != nil {
+			return nil, err
+		}
+		return none, download(url, stateOf(t).abs(to))
+	})
 	def("exists", one("exists", func(t *starlark.Thread, p string) (starlark.Value, error) {
 		_, err := os.Stat(stateOf(t).abs(p))
 		return starlark.Bool(err == nil), nil

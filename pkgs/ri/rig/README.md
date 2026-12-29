@@ -1,8 +1,8 @@
 # rig (working name)
 
 A small build language in place of nushell in repkgs: Starlark (go.starlark.net) with a small POSIX
-shell inside, in one static binary. The producers in `builder/fetch/*.star` run in it, all else is
-still nu.
+shell inside, in one static binary. The bootstrap, the downloads of sources, the producers in
+`builder/fetch/` and the builder run in it. uptrack, tools and bench are still nu.
 
 This file is the spec. `go test` runs its examples: `# ->` stands before the value or the output of a
 line, and `# error:` before a part of the message. What has the mark "not there yet" comes with the
@@ -125,7 +125,7 @@ sh_ok("example.broken")  # error: no way
 | `stat(path)` | `struct(kind, mode, size, mtime)`, or `None` when nothing is there. It does not follow a link. `kind` is `file`, `dir`, `link` or `other`; `mtime` is a string for `touch -d @…`, with all its digits | the folder cannot be read |
 | `walk(dir)` | all that is below the folder, sorted, as a list of `struct(path, rel, kind, mode, size, target)`. It does not go into links; `target` is that of a link, or `""` | a folder cannot be read |
 | `realpath(path)` | the full path without links | it is not there |
-| `download(url, to)` | not there yet: rig-recipes. HTTP with redirects and a proxy, into a file | |
+| `download(url, to)` | `None`. Writes what the address answers to a file. It follows redirects and uses the proxy in `https_proxy`, `http_proxy` or `all_proxy`. HTTPS has the roots of the system, or its own when the system has none | another answer than 200, no answer in 10 minutes, or a file that ends early. Then there is no file |
 
 `cp`, `mv`, `rm`, `ln`, `chmod` and `touch` have no function: they are commands inside of rig, so `sh` needs no
 program for them. Bytes are joined with `+`: `write(to, read(a) + read(b))`.
@@ -153,6 +153,7 @@ s = stat("d/b.txt")
 (s.kind, s.mode == 0o444, s.size, s.mtime)  # -> ("file", True, 2, "7.500000000")
 [(e.rel, e.kind, e.target) for e in walk("d")]  # -> [("b.txt", "file", ""), ("e", "dir", ""), ("e/a.txt", "file", ""), ("link", "link", "b.txt")]
 realpath("d/link").endswith("/d/b.txt")  # -> True
+download("none://x/y", "y")  # error: unsupported protocol scheme
 ```
 
 ### Directory and environment
