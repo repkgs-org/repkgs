@@ -6,7 +6,7 @@ load("./finish.star", "finish", "finish_tests")
 load("./prepare.star", "prepare")
 
 # what shell text of an inline phase can call, beside its build systems and modules
-MODULES = ["beam", "build-cache", "core", "exports", "implant", "names"]
+MODULES = ["beam", "build-cache", "core", "exports", "ghc-bindist", "implant", "names"]
 
 # the struct with the name of the file, or all of the file
 def _module(name, path):
