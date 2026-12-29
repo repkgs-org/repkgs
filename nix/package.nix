@@ -41,6 +41,8 @@ let
     length
     listToAttrs
     match
+    readDir
+    replaceStrings
     ;
 
   # the builder modules every script imports: one string for the set
@@ -536,8 +538,20 @@ let
             ];
         }
       }/${m}.star";
-    }) modules
+    }) (modules ++ filter calledInText ownModules)
   );
+  ownModules = map (n: head (match "(.*)\\.star" n)) (
+    filter (n: match ".*\\.star" n != null && n != "update.star" && n != "bootstrap.star") (
+      attrNames (readDir dir)
+    )
+  );
+  # shell text calls a module as `mod.fn_name`, also when no phase in the list names it
+  calledInText =
+    m:
+    !elem m (uses ++ modules)
+    && any (
+      s: isAttrs s && replaceStrings [ "${replaceStrings [ "-" ] [ "_" ] m}." ] [ "" ] s.run != s.run
+    ) phases;
   rigAttrs = {
     builder = "${rig}/bin/rig";
     args = [
