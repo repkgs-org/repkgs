@@ -94,8 +94,7 @@ let
 
   package = import ./package.nix {
     platform = plat;
-    inherit (bootstrap) seed;
-    inherit rig;
+    inherit (bootstrap) rig seed;
     inherit lib;
     # `prebuilt = true` patches upstream ELFs with it (builder/implant.star)
     relocTools = [ buildPkgs.formatelf ];
@@ -118,17 +117,11 @@ let
     inherit toolchain lib;
   };
 
-  # from its source with the upstream Go: the set has no Go yet when its first fetcher runs
-  rig = import ../pkgs/ri/rig/build.nix {
-    inherit system;
-    inherit (bootstrap) seed;
-  };
-
   fetch = import ./fetch.nix {
-    inherit (bootstrap) seed;
+    inherit (bootstrap) rig seed;
     inherit (bootstrap.stage0) jig;
     sevenzip = buildPkgs."7zip";
-    inherit rig system;
+    inherit system;
     inherit (plat) cpu;
   };
 
@@ -157,6 +150,7 @@ let
   };
   readSources = import ./sources.nix {
     unpacker = bootstrap.seed;
+    inherit (bootstrap) rig;
     inherit system;
   };
   callPackage =
@@ -265,15 +259,15 @@ in
   inherit
     bootstrap
     buildSystems
-    rig
     toolchain
     ;
+  inherit (bootstrap) rig;
   # a dev shell from this set's packages (nix/mk-shell.nix): mkShell carries the set's cc
   # wrapper, mkShellNoCC does not
   inherit mkShell;
   mkShellNoCC = args: mkShell (args // { cc = false; });
   bundle = import ./bundle.nix {
-    inherit rig;
+    inherit (bootstrap) rig;
     tools = [ buildPkgs.formatelf ] ++ baseTools.bootstrap;
     tree = ../builder;
   };

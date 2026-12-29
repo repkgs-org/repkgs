@@ -7,7 +7,8 @@ use datasource.nu
 use ../../../../builder/sys-libs.nu
 
 const LIB = path self .
-const UNPACK = path self unpack.nu
+const UNPACK = path self unpack.star
+const RIG = path self ../../../ri/rig/build.nix
 
 # the keys a sources.toml may carry, per table
 const KNOWN = {
@@ -139,14 +140,15 @@ export def expand [template: string, pin: record]: nothing -> string {
     | reduce --fold $template {|kv, acc| $acc | str replace -a $kv.0 $kv.1 }
 }
 
-# the hash nix/sources.nix expects: the NAR hash of the unpacked tree (unpack.nu, shared with the
+# the hash nix/sources.nix expects: the NAR hash of the unpacked tree (unpack.star, shared with the
 # fetcher), or the file's own for `unpack = false`. `sys`: the libraries of ours the tree's lock
 # files can link (builder/sys-libs.nu), for [pin]
 export def prefetch [url: string, unpack: bool]: nothing -> record<hash: string, sys: list<string>> {
   let f = (^nix store prefetch-file --json $url | from json)
   if not $unpack { return {hash: $f.hash, sys: []} }
   let tmp = $"(mktemp -d -t uptrack-tree.XXXX)/src"
-  ^$nu.current-exe --no-config-file $UNPACK $f.storePath $tmp
+  let rig = (^nix-build --no-out-link $RIG | str trim)
+  ^$"($rig)/bin/rig" $UNPACK $f.storePath $tmp
   let r = {hash: (^nix hash path --sri --type sha256 $tmp | str trim), sys: (sys-libs wanted $tmp)}
   rm -rf ($tmp | path dirname)
   $r

@@ -19,18 +19,18 @@ let
   };
   pkgs = ps.buildPackages;
   # host compiler from nixpkgs, sources from our own pins so the seed and pkgs/ll/llvm agree,
-  # unpacked by nixpkgs' nu and bsdtar (a new architecture has no previous seed)
-  unpacker = pkgs.symlinkJoin {
-    name = "unpacker";
-    paths = [
-      pkgs.nushell
-      pkgs.libarchive
-    ];
+  # unpacked by a rig that nixpkgs' Go builds and nixpkgs' bsdtar (a new architecture has no previous seed)
+  rig = import ../../ri/rig/build.nix {
+    system = buildSystem;
+    sh = pkgs.runtimeShell;
+    bsdtar = "${pkgs.libarchive}/bin/bsdtar";
+    goroot = "${pkgs.go}/share/go";
   };
   source =
     name:
     (import ../../../nix/sources.nix {
-      inherit unpacker;
+      unpacker = pkgs.libarchive;
+      inherit rig;
       system = buildSystem;
     } (../.. + "/${builtins.substring 0 2 name}/${name}/sources.toml"));
   llvmSource = source "llvm";

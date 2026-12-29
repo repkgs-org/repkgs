@@ -19,10 +19,15 @@ let
       builtins.storePath seed
     else
       seed;
+  # from its source with the upstream Go: the seed has none
+  rig = import ../pkgs/ri/rig/build.nix {
+    inherit system;
+    seed = seedPath;
+  };
   # the seed's own sources.toml is read without an unpacker: it is the unpacker
   sources = import ../nix/sources.nix {
     unpacker = seedPath;
-    inherit system;
+    inherit rig system;
   };
   source' =
     name:
@@ -389,6 +394,7 @@ in
 {
   seed = seedPath;
   inherit
+    rig
     stage0
     stage1
     toolchain
