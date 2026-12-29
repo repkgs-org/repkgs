@@ -273,6 +273,7 @@ in
   inherit mkShell;
   mkShellNoCC = args: mkShell (args // { cc = false; });
   bundle = import ./bundle.nix {
+    inherit rig;
     nu = bootstrap.seed;
     tools = [ buildPkgs.formatelf ] ++ baseTools.bootstrap;
     tree = ../builder;
