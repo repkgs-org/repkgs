@@ -40,7 +40,7 @@ package {
   phases.before."meson.configure" = [
     {
       name = "constant-paths";
-      run = "edit $\"($c.src)/src/include/meson.build\" { str replace --all \", dir_prefix / dir_\" \", '/usr' / dir_\" }";
+      run = ''sed -i "s|, dir_prefix / dir_|, '/usr' / dir_|g" $src/src/include/meson.build'';
     }
   ];
   # Under PGXS every directory comes from pg_config, prefix itself is only exec_prefix's default.
@@ -50,10 +50,10 @@ package {
     {
       name = "pgxs-prefix";
       run = ''
-        edit $"($c.out)/lib/postgresql/pgxs/src/Makefile.global" {
-          str replace $"prefix := ($c.out)" 'prefix := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../../../..)'
-          | tools-by-name
-        }
+        sed -i (
+          -e "s|^prefix := $out|prefix := \$(abspath \$(dir \$(lastword \$(MAKEFILE_LIST)))../../../..)|"
+          -e 's|/nix/store/[a-z0-9]\{32\}-[^/]*/bin/||g'
+        ) $out/lib/postgresql/pgxs/src/Makefile.global
       '';
     }
   ];
