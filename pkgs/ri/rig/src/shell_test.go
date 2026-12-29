@@ -70,12 +70,21 @@ func inRig(t *testing.T, dir, text string, vars map[string]string) (string, erro
 		t.Fatal(err)
 	}
 	defer null.Close()
-	sh.io.in, sh.io.err = &input{f: null}, null
-	return readAll(func(w *os.File) error {
-		sh.io.out = w
-		_, err := sh.run(text)
+	sh.io.in = &input{f: null}
+	var out string
+	msgs, err := readAll(func(e *os.File) (err error) {
+		sh.io.err = e
+		out, err = readAll(func(w *os.File) error {
+			sh.io.out = w
+			_, err := sh.run(text)
+			return err
+		})
 		return err
 	})
+	if err != nil && msgs != "" && testing.Verbose() {
+		t.Logf("%s%v", msgs, err)
+	}
+	return out, err
 }
 
 func needDash(t *testing.T) string {
@@ -128,7 +137,7 @@ func tree(t *testing.T, dir string) string {
 			fmt.Fprintf(&b, " -> %s", strings.ReplaceAll(to, dir, "TOP"))
 		} else if fi.Mode().IsRegular() {
 			c, _ := os.ReadFile(p)
-			_, more := inodeOf(fi)
+			_, more := inodeOf(p, fi)
 			fmt.Fprintf(&b, " more names: %v %q", more, strings.ReplaceAll(string(c), dir, "TOP"))
 			if fi.ModTime().Year() < 2010 {
 				fmt.Fprintf(&b, " %d", fi.ModTime().Unix())

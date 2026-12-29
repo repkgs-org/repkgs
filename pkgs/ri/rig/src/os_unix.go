@@ -52,7 +52,7 @@ func isOtherDevice(err error) bool { return errors.Is(err, syscall.EXDEV) }
 type inode struct{ dev, ino uint64 }
 
 // inodeOf: ok when the file has more names than one
-func inodeOf(fi fs.FileInfo) (inode, bool) {
+func inodeOf(_ string, fi fs.FileInfo) (inode, bool) {
 	s, ok := fi.Sys().(*syscall.Stat_t)
 	if !ok {
 		return inode{}, false

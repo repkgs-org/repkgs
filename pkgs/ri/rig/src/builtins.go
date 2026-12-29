@@ -186,8 +186,8 @@ func bGlob(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw []st
 			}
 			return err
 		}
-		if d.IsDir() == dirs && r.MatchString(p) {
-			hits = append(hits, p)
+		if s := filepath.ToSlash(p); d.IsDir() == dirs && r.MatchString(s) {
+			hits = append(hits, s)
 		}
 		return nil
 	})
@@ -199,6 +199,7 @@ func bGlob(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw []st
 	for i, h := range hits {
 		if !filepath.IsAbs(pattern) {
 			h, _ = filepath.Rel(st.cwd, h)
+			h = filepath.ToSlash(h)
 		}
 		out[i] = starlark.String(h)
 	}
