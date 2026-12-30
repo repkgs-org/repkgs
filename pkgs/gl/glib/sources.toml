@@ -4,10 +4,10 @@ purl = "pkg:generic/glib"
 [[source]]
 key = "default"
 url = "https://download.gnome.org/sources/glib/{major}.{minor}/glib-{version}.tar.xz"
-hash = "sha256-rGcq5QW/oiAHKfmc0Ce1xY2a+cAGhbeZXM43G5LFtHY="
+hash = "sha256-PtD+NKpeIG17zFOfOIwiyVKLao0IHBta7nS1n7FFglA="
 
 [pin]
-version = "2.88.3"
+version = "2.90.3"
 
 [watch]
 url = "https://download.gnome.org/sources/glib/cache.json"

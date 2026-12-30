@@ -4,9 +4,9 @@ purl = "pkg:github/nghttp2/nghttp2"
 [[source]]
 key = "default"
 url = "https://github.com/nghttp2/nghttp2/releases/download/v{version}/nghttp2-{version}.tar.xz"
-hash = "sha256-IdtJx4KeGtZJQElOA44tONMZbpmEruYR9cPmS07ZQVk="
+hash = "sha256-1e+hnriDuxXuhKvju5T3L0CrJroi+PMAPmCgVNe4SBs="
 
 [pin]
-version = "1.71.0"
-date = "2026-11-02"
-tag = "v1.71.0"
+version = "1.72.0"
+date = "2026-12-21"
+tag = "v1.72.0"

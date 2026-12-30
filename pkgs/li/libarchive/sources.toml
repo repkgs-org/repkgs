@@ -4,9 +4,9 @@ purl = "pkg:github/libarchive/libarchive"
 [[source]]
 key = "default"
 url = "https://github.com/libarchive/libarchive/releases/download/v{version}/libarchive-{version}.tar.xz"
-hash = "sha256-tjbioP3GYy4cIm5KNJTYPyR6nSwUEZqnRnBZhtsXSIM="
+hash = "sha256-zGbbd9WF1M2jX3vgY2FCGpS2hDoCoHH0C2oFTuq964U="
 
 [pin]
-version = "3.8.11"
-date = "2026-10-30"
-tag = "v3.8.11"
+version = "3.8.12"
+date = "2026-12-22"
+tag = "v3.8.12"
