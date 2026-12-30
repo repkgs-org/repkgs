@@ -4,20 +4,21 @@ purl = "pkg:github/adoptium/temurin25-binaries"
 [[source]]
 key = "x86_64-linux"
 url = "https://github.com/adoptium/temurin25-binaries/releases/download/{path}/OpenJDK25U-jdk_x64_linux_hotspot_{file}.tar.gz"
-hash = "sha256-SUUM2/zU6yzZU5HP26VcaOZOeTVOnpOWH8BdNrK2m00="
+hash = "sha256-6nQ+c2UFq/8riOvDUewplqyBKGenNxRnueK2J760nDY="
 
 [[source]]
 key = "aarch64-linux"
 url = "https://github.com/adoptium/temurin25-binaries/releases/download/{path}/OpenJDK25U-jdk_aarch64_linux_hotspot_{file}.tar.gz"
-hash = "sha256-dyESeembVdBD65bEp3TswedOR55jpgSmtFbg9OiC/TE="
+hash = "sha256-idGCjeaGe015rc7Vi+wmKemV/5wAO+SaEQ1o4NuUNoc="
 
 [[source]]
 key = "riscv64-linux"
 url = "https://github.com/adoptium/temurin25-binaries/releases/download/{path}/OpenJDK25U-jdk_riscv64_linux_hotspot_{file}.tar.gz"
-hash = "sha256-j0YxRbvXEPicQowRpHoPrYiFLkDCj5ac2u0DAF0cVMI="
+hash = "sha256-XvPHWWYdyx7s16BG/kCX+L41JZEH+StlU/wElWsesc4="
 
 [pin]
-version = "25.0.4.1+1"
-tag = "jdk-25.0.4.1+1"
-path = "jdk-25.0.4.1%2B1"
-file = "25.0.4.1_1"
+version = "25.0.5.1+2"
+date = "2026-11-18"
+tag = "jdk-25.0.5.1+2"
+path = "jdk-25.0.5.1%2B2"
+file = "25.0.5.1_2"
