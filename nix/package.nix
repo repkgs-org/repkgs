@@ -45,9 +45,14 @@ let
   tree = builtins.path {
     path = ../builder;
     name = "builder";
-    # the lock-file producers in fetch/ have a path of their own (nix/fetch.nix)
+    # without fetch/ and its pep508.star: only nix/fetch.nix runs them, an edit there must not rebuild the set
     filter =
-      p: t: (t == "directory" && baseNameOf p != "fetch") || match ".*\\.(star|json|cmake|ts)" p != null;
+      p: t:
+      !elem (baseNameOf p) [
+        "fetch"
+        "pep508.star"
+      ]
+      && (t == "directory" || match ".*\\.(star|json|cmake|ts)" p != null);
   };
   builderModules = listToAttrs (
     map

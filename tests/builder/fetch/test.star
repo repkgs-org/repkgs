@@ -12,6 +12,7 @@ load("fetch/hex.star", "mix_lock", "rebar_lock")
 load("fetch/msi.star", "cabinets", "install_paths", "table")
 load("fetch/npm-registry.star", "split_id", "tarball_url")
 load("fetch/npm.star", "relock", "remote_entries")
+load("fetch/pnpm.star", "locked_packages")
 load("fetch/pypi.star", "choose_artefact", "runtime_closure", "url_decode")
 load("fetch/yarn.star", "mirror_name", "parse_lock")
 load("pep508.star", "evaluate")
@@ -51,6 +52,26 @@ def test_locks():
     npm = relock(npm, {"https://r/a.tgz": "/s/a.tgz"})
     check("npm: link keeps its resolved", npm["node_modules/@o/w"]["resolved"] == "packages/w" and npm["node_modules/a"]["resolved"] == "file:/s/a.tgz")
 
+    # pnpm-lock.yaml with two documents: of the first one only configDependencies and their
+    # optionalDependencies are fetched, not pnpm itself
+    pnpm = "lockfileVersion: '9.0'\npackages:\n  a@1.0.0: {}\n"
+    pnpm_env = """importers:
+  .:
+    configDependencies:
+      '@o/plugin': {version: 7.0.0}
+packages:
+  '@o/plugin@7.0.0': {}
+  plugin-linux@7.0.1: {}
+  pnpm@12.0.0: {}
+snapshots:
+  '@o/plugin@7.0.0':
+    optionalDependencies: {plugin-linux: 7.0.1}
+"""
+    check("pnpm: one document", locked_packages(pnpm).keys() == ["a@1.0.0"])
+    for start in ["", "---\n"]:
+        check("pnpm: two documents", locked_packages(start + pnpm_env + "---\n" + pnpm).keys() == ["a@1.0.0", "@o/plugin@7.0.0", "plugin-linux@7.0.1"])
+    check("pnpm: the version of the last document counts", not attempt(locked_packages, pnpm + "---\nlockfileVersion: '6.0'\n").ok)
+
     # go proxy escapes upper case in versions too
     check("go: proxy_case version", proxy_case("v1.0.0-RC1") == "v1.0.0-!r!c1")
     check("go: one row for tree and go.mod", [m["key"] for m in go_sum("a v1 h1:x=\na v1/go.mod h1:y=\nb v2/go.mod h1:z=\n")] == ["a@v1", "b@v2"])
@@ -64,6 +85,18 @@ def test_locks():
     check("hex: rebar.lock takes the outer hash", rebar_lock(rebar % "") == [("a", "1.0", aa)])
     bad = attempt(rebar_lock, rebar % ',\n {<<"g">>,{git,"https://h/g",{ref,"1"}},0}')
     check("hex: a git entry in rebar.lock is an error", not bad.ok and "non-hex entries: g" in bad.error)
+
+    # rebar3 wraps long entries, and the hashes have the name of the app and not of the hex package
+    entry = '{<<"uuid">>,\n  {pkg,<<"uuid_erl">>,\n       <<"2.0.0">>},\n  0}'
+    ext = '{pkg_hash_ext,[\n {<<"uuid">>, <<"%s">>}]}' % ("A" * 64)
+    check("rebar: a long entry", rebar_lock("[%s]%s" % (entry, ext)) == [("uuid_erl", "2.0.0", aa)])
+    check("rebar: nothing locked", rebar_lock("[].\n") == [])
+    for scm in ['git,"https://h/g",{ref,"1"}', 'git_subdir,"https://h/g",{ref,"1"},"sub"', 'hg,"https://h/g",{ref,"1"}']:
+        bad = attempt(rebar_lock, '[%s,\n {<<"dep">>,\n  {%s},0}]%s' % (entry, scm, ext))
+        check("rebar: a foreign entry on two lines: " + scm, not bad.ok and "non-hex entries: dep" in bad.error)
+    for old in ["", '{pkg_hash_ext,[\n {<<"uuid">>, undefined}]}']:
+        bad = attempt(rebar_lock, "[%s]%s" % (entry, old))
+        check("rebar: no hash is an error", not bad.ok and bad.error.endswith("for: uuid_erl"))
 
     # yarn.lock v1: a header with several keys, a field that is not used, a workspace without resolved
     yarn = parse_lock('# yarn lockfile v1\n\n"@s/a@^1", "@s/a@^1.1":\r\n  version "1.1"\n  resolved "https://r/@s/a/-/a-1.1.tgz#ab"\n  integrity sha512-x\n  dependencies:\n    b "^2"\n\nw@1:\n  version "1"\n')
