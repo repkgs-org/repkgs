@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -17,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
 	sjson "go.starlark.net/lib/json"
@@ -35,9 +38,18 @@ func toJSON(b *bytes.Buffer, v starlark.Value) error {
 		b.WriteString("null")
 	case starlark.Bool:
 		fmt.Fprint(b, bool(v))
-	case starlark.Int, starlark.Float:
+	case starlark.Int:
+		b.WriteString(v.String())
+	case starlark.Float:
+		if f := float64(v); math.IsNaN(f) || math.IsInf(f, 0) {
+			return fmt.Errorf("json: JSON has no %s", v)
+		}
 		b.WriteString(v.String())
 	case starlark.String:
+		// the encoder puts U+FFFD in place of other bytes, without an error
+		if !utf8.ValidString(string(v)) {
+			return fmt.Errorf("json: the string %s is no UTF-8", v)
+		}
 		enc := json.NewEncoder(b)
 		enc.SetEscapeHTML(false)
 		if err := enc.Encode(string(v)); err != nil {
@@ -167,7 +179,7 @@ func bGlob(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw []st
 	}
 	st := stateOf(t)
 	// ** is any depth: walk from the fixed prefix, match the rest as a regexp
-	abs := st.abs(pattern)
+	abs := path.Clean(filepath.ToSlash(st.abs(pattern)))
 	root := abs
 	if i := strings.IndexAny(abs, "*?["); i >= 0 {
 		root = filepath.Dir(abs[:i] + "x")
@@ -343,7 +355,11 @@ func universe() starlark.StringDict {
 	def("attempt", bAttempt)
 	def("closure", bClosure)
 	def("cd", one("cd", func(t *starlark.Thread, p string) (starlark.Value, error) {
-		return none, stateOf(t).chdir(p)
+		st, err := changing(t)
+		if err != nil {
+			return nil, fmt.Errorf("cd: %w", err)
+		}
+		return none, st.chdir(p)
 	}))
 	def("getenv", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
 		var name string
@@ -366,11 +382,15 @@ func universe() starlark.StringDict {
 		if len(args) > 0 {
 			return nil, errors.New("setenv: write setenv(NAME = value)")
 		}
+		st, err := changing(t)
+		if err != nil {
+			return nil, fmt.Errorf("setenv: %w", err)
+		}
 		for _, k := range kw {
 			name := string(k[0].(starlark.String))
 			s, err := scalar(k[1])
 			if err == nil {
-				err = stateOf(t).set(name, s)
+				err = st.set(name, s)
 			}
 			if err != nil {
 				return nil, fmt.Errorf("setenv: %s: %w", name, err)
@@ -382,12 +402,16 @@ func universe() starlark.StringDict {
 		if len(kw) > 0 || len(args) == 0 {
 			return nil, errors.New("unsetenv: want names")
 		}
+		st, err := changing(t)
+		if err != nil {
+			return nil, fmt.Errorf("unsetenv: %w", err)
+		}
 		for _, a := range args {
 			n, ok := starlark.AsString(a)
 			if !ok || n == "PWD" {
 				return nil, fmt.Errorf("unsetenv: %s cannot be removed", a)
 			}
-			delete(stateOf(t).env, n)
+			delete(st.env, n)
 		}
 		return none, nil
 	})
@@ -398,6 +422,28 @@ func universe() starlark.StringDict {
 		}
 		return starlark.String(p), nil
 	}))
+	// beside(name): the path of what is beside the file that calls it, for data that comes with a module
+	def("beside", one("beside", func(t *starlark.Thread, n string) (starlark.Value, error) {
+		f := callerOf(t)
+		if f == nil || !filepath.IsAbs(f.Position().Filename()) {
+			return nil, errors.New("beside: this text is in no file")
+		}
+		if filepath.IsAbs(n) {
+			return nil, fmt.Errorf("beside: %s is not relative", n)
+		}
+		p := filepath.Join(filepath.Dir(f.Position().Filename()), n)
+		if _, err := os.Stat(p); err != nil {
+			return nil, fmt.Errorf("beside: %w", err)
+		}
+		return starlark.String(filepath.ToSlash(p)), nil
+	}))
+	def("rig_exe", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
+		if err := starlark.UnpackArgs("rig_exe", args, kw); err != nil {
+			return nil, err
+		}
+		p, err := os.Executable()
+		return starlark.String(filepath.ToSlash(p)), err
+	})
 	def("read", one("read", func(t *starlark.Thread, p string) (starlark.Value, error) {
 		b, err := os.ReadFile(stateOf(t).abs(p))
 		return starlark.String(b), err

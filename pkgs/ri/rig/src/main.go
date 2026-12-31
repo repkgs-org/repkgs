@@ -65,7 +65,7 @@ func (l *loader) load(from, name string) (starlark.StringDict, error) {
 	if err != nil {
 		return nil, err
 	}
-	vals, err := l.file(p)
+	vals, err := l.file(p, true)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func (l *loader) load(from, name string) (starlark.StringDict, error) {
 	return vals, nil
 }
 
-func (l *loader) file(p string) (starlark.StringDict, error) {
+func (l *loader) file(p string, byLoad bool) (starlark.StringDict, error) {
 	if m, ok := l.mods[p]; ok {
 		if m == nil {
 			return nil, fmt.Errorf("%s: modules load each other", p)
@@ -89,7 +89,7 @@ func (l *loader) file(p string) (starlark.StringDict, error) {
 	src, err := os.ReadFile(p)
 	var vals starlark.StringDict
 	if err == nil {
-		vals, err = l.exec(p, string(src))
+		vals, err = l.exec(p, string(src), byLoad)
 	}
 	l.mods[p] = &loaded{vals, err}
 	return vals, err
@@ -108,7 +108,8 @@ func (l *loader) modulesOf(f *starlark.Function) map[string]module {
 	return out
 }
 
-func (l *loader) exec(file, src string) (starlark.StringDict, error) {
+// exec runs a file. byLoad: another file loads it, so its top level can change no state
+func (l *loader) exec(file, src string, byLoad bool) (starlark.StringDict, error) {
 	f, err := options.Parse(file, src, 0)
 	if err != nil {
 		return nil, err
@@ -118,6 +119,7 @@ func (l *loader) exec(file, src string) (starlark.StringDict, error) {
 		return nil, err
 	}
 	t := l.thread()
+	ctxOf(t).byLoad = byLoad
 	t.Load = func(_ *starlark.Thread, name string) (starlark.StringDict, error) { return l.load(file, name) }
 	vals, err := prog.Init(t, l.globals)
 	vals.Freeze()
@@ -132,9 +134,9 @@ func (l *loader) thread() *starlark.Thread {
 func (l *loader) script(file string, text *string) (err error) {
 	var vals starlark.StringDict
 	if text != nil {
-		vals, err = l.exec(file, *text)
+		vals, err = l.exec(file, *text, false)
 	} else {
-		vals, err = l.file(file)
+		vals, err = l.file(file, false)
 	}
 	if err != nil {
 		return err
@@ -152,7 +154,10 @@ func usage() {
 
 func main() {
 	args := os.Args[1:]
-	if len(args) > 1 && args[0] == "check" {
+	if len(args) > 0 && args[0] == "check" {
+		if len(args) == 1 {
+			usage()
+		}
 		bad := false
 		known := universe()
 		known["args"] = none
