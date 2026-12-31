@@ -7,7 +7,7 @@ hackage = "hadrian"
 [[source]]
 key = "default"
 url = "https://downloads.haskell.org/~ghc/{version}/ghc-{version}-src.tar.xz"
-hash = "sha256-TurHYPNvfMVp2KjySG0wd0cbUMu/ve+QUZCTgftsK+4="
+hash = "sha256-zxXCgWGVXuvUL5haWxEyE5urVV55TMS0ofleszPiTbM="
 
 [pin]
-version = "9.12.4"
+version = "9.12.5"

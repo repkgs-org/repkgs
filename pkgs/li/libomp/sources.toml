@@ -5,9 +5,9 @@ allow = ">=23"
 [[source]]
 key = "default"
 url = "https://github.com/llvm/llvm-project/releases/download/{tag}/llvm-project-{version}.src.tar.xz"
-hash = "sha256-iAcWcsfrEk2V9siWaMcUBzSBLcCh7oubhorrKmh/EBg="
+hash = "sha256-47AghTA4ztcJ5bqfiU6bB38KW9Ue8g9vAmFbnwaFONw="
 
 [pin]
-version = "23.1.1"
-tag = "llvmorg-23.1.1"
-date = "2025-12-16"
+version = "23.1.8"
+date = "2026-12-15"
+tag = "llvmorg-23.1.8"

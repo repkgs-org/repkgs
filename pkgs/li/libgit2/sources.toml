@@ -4,9 +4,9 @@ purl = "pkg:github/libgit2/libgit2"
 [[source]]
 key = "default"
 url = "https://github.com/libgit2/libgit2/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-kBQqTxMIWMCZJA1SuxVb29Y7k+V1Y2qVR2EntoY4FUo="
+hash = "sha256-pDXdd2raiwBAxtG78WiuYn5nYw9FVkzjRLvZE5RtJCw="
 
 [pin]
-version = "1.9.7"
-date = "2026-08-13"
-tag = "v1.9.7"
+version = "1.9.8"
+date = "2026-12-15"
+tag = "v1.9.8"

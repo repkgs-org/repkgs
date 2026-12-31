@@ -4,8 +4,8 @@ purl = "pkg:gnu/coreutils"
 [[source]]
 key = "default"
 url = "https://ftp.gnu.org/gnu/coreutils/coreutils-{version}.tar.xz"
-hash = "sha256-Me7KhfG1FwcGTEXzLj/STDtkOyCIxdRFoD8WEZt8Oh4="
+hash = "sha256-fZBUdNpl6bz7pwd2eeEtqUuEoWjYyYsh15pAD6ZQjS4="
 
 [pin]
-version = "9.12"
-date = "2026-09-14"
+version = "9.13"
+date = "2026-12-23"

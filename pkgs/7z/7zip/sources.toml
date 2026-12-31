@@ -4,9 +4,9 @@ purl = "pkg:github/ip7z/7zip"
 [[source]]
 key = "default"
 url = "https://github.com/ip7z/7zip/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-uHLCTqFPJdFG8RwSISiGAwSwNs3xN7tkofqMFlSwc5s="
+hash = "sha256-Tf39TqzKmxaABhIR9otUKhg0p4K40Bx58yuBNXJ22Bg="
 
 [pin]
-version = "26.06"
-date = "2026-11-07"
-tag = "26.06"
+version = "26.07"
+date = "2026-12-30"
+tag = "26.07"

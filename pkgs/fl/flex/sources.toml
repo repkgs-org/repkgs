@@ -4,9 +4,9 @@ purl = "pkg:github/westes/flex"
 [[source]]
 key = "default"
 url = "https://github.com/westes/flex/releases/download/{tag}/flex-{version}.tar.gz"
-hash = "sha256-C9Dum+aRfptosw11+NN67hKHTaaTF08Pw9CsBn81Gu0="
+hash = "sha256-ysaeRYG+XLkEmdLnWZBoAmndx91brTvHPo1dUNUThEs="
 
 [pin]
-version = "2.7.24"
-date = "2026-12-18"
-tag = "v2.7.24"
+version = "2.7.27"
+date = "2026-12-28"
+tag = "v2.7.27"

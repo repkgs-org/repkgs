@@ -4,10 +4,10 @@ purl = "pkg:github/PyO3/maturin"
 [[source]]
 key = "default"
 url = "https://github.com/PyO3/maturin/archive/refs/tags/{tag}.tar.gz"
-hash = "sha256-Bqqq+oVivqrpbEXoWRwMQ6slefnPcEGSnLRXy5SIyys="
+hash = "sha256-xSb8/XNZxf3E0KWnsgBw7R7Lz+FJe/GI2h4xBRpNQDE="
 
 [pin]
-version = "1.16.0"
-date = "2026-10-29"
-tag = "v1.16.0"
+version = "1.17.2"
+date = "2026-12-28"
+tag = "v1.17.2"
 sys = ["openssl", "xz", "zstd"]

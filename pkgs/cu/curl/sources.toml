@@ -4,9 +4,9 @@ purl = "pkg:github/curl/curl"
 [[source]]
 key = "default"
 url = "https://curl.se/download/curl-{version}.tar.xz"
-hash = "sha256-3GBq7T5iU08VargRfd86qmAnheWRRd7ijH55PCw+ghY="
+hash = "sha256-l059aXv6z4lu2r4U7DsNe7uxe+gITcnkWUwDOq1oVro="
 
 [pin]
-version = "8.22.0"
-tag = "curl-8_22_0"
-date = "2026-09-02"
+version = "8.24.0"
+date = "2026-12-09"
+tag = "curl-8_24_0"

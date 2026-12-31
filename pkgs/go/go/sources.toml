@@ -4,7 +4,7 @@ purl = 'pkg:generic/go?url=https://go.dev/dl/&regex=go(\d[0-9.]*)\.src\.tar\.gz'
 [[source]]
 key = "default"
 url = "https://go.dev/dl/go{version}.src.tar.gz"
-hash = "sha256-r3NLW/7vnou1yL39OYdcXXJhiuGU27HudDdZcDLEAtI="
+hash = "sha256-MHw61ulz4EQ4NP2NJZEYj8VgQBCzCm4F9JnTMFO9Nd0="
 
 [pin]
-version = "1.27.1"
+version = "1.27.5"
