@@ -150,6 +150,7 @@ type context struct {
 	caller *starlark.Function   // the function that called par, for the modules of sh
 	par    bool                 // this thread is a copy: changes of the build would be lost
 	above  []*starlark.Function // the functions that wait for this thread
+	byLoad bool                 // the top level of a loaded file runs
 }
 
 func newThread(c context) *starlark.Thread {
@@ -163,6 +164,15 @@ func newThread(c context) *starlark.Thread {
 
 func ctxOf(t *starlark.Thread) *context { return t.Local("rig").(*context) }
 func stateOf(t *starlark.Thread) *state { return ctxOf(t).st }
+
+// changing is stateOf for cd, setenv, unsetenv and sh_phase. A load runs once, and where that is depends on the
+// other files: so it must not change what the build sees
+func changing(t *starlark.Thread) (*state, error) {
+	if ctxOf(t).byLoad {
+		return nil, errors.New("not at the top level of a file that another one loads: put it in a function")
+	}
+	return stateOf(t), nil
+}
 
 // fork is the context of a thread that runs beside t
 func fork(t *starlark.Thread) context {

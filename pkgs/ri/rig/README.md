@@ -3,45 +3,400 @@
 A small build language in place of nushell in repkgs: Starlark (go.starlark.net) with a small POSIX
 shell inside, in one static binary. Nothing in the set uses it yet.
 
-```console
-$ rig [--path DIR]... FILE [ARG]...    # run a file, then its function main
-$ rig check FILE...                    # parse and resolve names, run nothing
-```
-
-There is no `while`, and a function that calls itself is an error when it runs, also through `par`, a pipe
-or `closure`. `closure(roots, next, key = None)` is for queues: it calls `next(item)` for the roots and for
-all that `next` gives, first in, first out, each item once, and gives all of them in this order. There is no clock and no random function, dicts keep their order, `glob`
-sorts, and a module is frozen after its load. `load("./x.star", …)` is relative to the file,
-`load("x.star", …)` comes from the folders of `--path`, and from nowhere else.
+This file is the spec. `go test` runs its examples: `# ->` stands before the value or the output of a
+line, and `# error:` before a part of the message. What has the mark "not there yet" comes with the
+ticket that the mark names, and its example runs from then on.
 
 ## Commands
 
-```python
-sh('make -j"$n" "$@"', n = c.njobs, *flags)     # echo, run, fail when it fails
-host = sh_out("rustc -vV").splitlines()         # the output, without the line ends at its end
-if sh_ok("cc -c probe.c"): …                    # the exit code is asked for by name
-r = sh_result("jq --version")                   # r.code, r.out, r.err
+| Command | What it does |
+| --- | --- |
+| `rig FILE [ARG]...` | runs the file, then its function `main` when it has one. `args` has the arguments |
+| `rig -c TEXT [ARG]...` | the same with the text of a file |
+| `rig check FILE...` | reads each file and looks for wrong syntax and names that nobody defines. Runs nothing, and does not read what `load` names. A file with the name `check` runs as `rig ./check` |
+| `rig build` | not there yet: rig-builder. Builds a package: runs `builder/main.star` with the attributes of the derivation |
+| `rig tool FILE [ARG]...` | not there yet: rig-tools. `rig FILE` with the module `@host`, for scripts of people |
+
+`--path DIR` before `FILE` or `-c` names a folder for `load`, as often as necessary. The exit code is 0, 1
+after an error, and 2 when the command line is wrong. An error shows the calls that led to it.
+
+```python hello.star
+def greet(name):
+    return "hello " + name
+
+def main():
+    print(greet(args[0] if args else "all"))
 ```
 
-More arguments become `"$@"`, named ones become variables that programs do not get. Starlark wants the
-named ones first. `sh` works on a copy of the directory and the environment. `sh_ok` and `sh_result`
-answer for a command that failed. A fault of the script itself, such as a variable that is not set, is
-an error there too.
+```console
+$ rig hello.star you
+hello you
+$ rig -c 'load("hello.star", "greet"); print(greet("path"))'
+Traceback (most recent call last):
+  -c:1:1: in <toplevel>
+Error: cannot load hello.star: hello.star: not in the folders of --path (a file beside this one is ./hello.star)
+$ rig --path . -c 'load("hello.star", "greet"); print(greet("path"))'
+hello path
+$ rig check hello.star
+```
 
-The shell is a subset: a script that ends well in rig does the same in `dash` in the locale `C.UTF-8`,
-apart from the two points in bold and the small differences below. All else is an error with its line.
+## Language
+
+Starlark as [its spec](https://github.com/google/starlark-go/blob/master/doc/spec.md) has it, with `set`, and
+with `if` and `for` also at the top level of a file.
+
+- There is no `while`, and a function that calls itself is an error when it runs, also through `par`,
+  a pipe or `closure`. `closure` is for queues.
+- There is no clock and no random function. Dicts keep their order, and `glob` sorts.
+- There is no `try`. `attempt` is the only way to go on after an error.
+- A string has the bytes of a file, also when they are no UTF-8. `s.elem_ords()` gives them as numbers.
+
+### Files that load others
+
+- `load("./x.star", …)` and `load("../x.star", …)` are relative to the file. `load("x.star", …)` comes from the
+  folders of `--path`, in their order, and from nowhere else.
+- A file runs once, also when many files load it. Then all that it has is frozen. A load does not
+  call `main`.
+- The top level of a loaded file cannot use `cd`, `setenv`, `unsetenv` or `sh_phase`: when it runs depends on
+  the other files. Put them in a function. The file that `rig FILE` starts can use them.
+- A build system exports one struct with the name of its file, `make = struct(OPTIONS = …, setup = …,
+  build = …)`. So `make.build` and `cmake.build` do not collide.
+
+## Functions
+
+`[ ]` marks an argument that can be missing. A wrong argument is always an error. Relative paths start at
+the current directory of the thread.
+
+### Shell text
+
+| Function | Result | Errors |
+| --- | --- | --- |
+| `sh(text, name = value…, *args)` | `None`. Writes each command to the log and runs it | a command fails |
+| `sh_out(text, …)` | the output, without the line ends at its end | a command fails |
+| `sh_ok(text, …)` | `True` when all of it ends well, else `False`. The output is lost | see below |
+| `sh_result(text, …)` | `struct(code, out, err)`. `out` and `err` keep their line ends | see below |
+| `sh_phase(name, text, [modules], [vars])` | `None`. Runs an inline phase, for `main.star`: see State | a command fails |
+| `stdin()` | the input that the shell text gives to this function: what is before the `\|`, in the file after `<`, or in the here-document | the input is that of rig itself |
+
+More arguments become `"$@"`, named ones become variables that programs do not get. Starlark wants the
+named ones before `*list`. A value is a string, an int or a bool (`True` becomes `true`); a float or a list
+is an error. `sh` works on a copy
+of the directory and the environment, so a `cd` or an `export` in it ends with it.
+
+`sh_ok` and `sh_result` answer for a command that failed. These are errors there too, because they are
+faults of the script: wrong syntax, a variable that is not set, a glob without a match, an option that rig does not
+have, and `fail()` or another error in a Starlark function that the text calls.
+
+```python
+flags = ["-O2", "-DNAME=a b"]
+sh_out('show -j"$n" "$@"', n = 4, *flags)  # -> "[-j4][-O2][-DNAME=a b]"
+sh("false")  # error: exit code 1
+sh_ok("test -e nothing")  # -> False
+r = sh_result("echo out; cat nothing")
+(r.code, r.out) # -> (1, "out\n")
+"nothing" in r.err  # -> True
+sh_out('echo "$x"', x = "$HOME `id` '")  # -> "$HOME `id` '"
+sh_out("echo $x", x = [1])  # error: x: a list
+sh_out("echo $x", x = 1.5)  # error: want string, int or bool
+sh_out("echo $x", x = True)  # -> "true"
+sh_ok("echo $unknown")  # error: unknown
+sh_ok("cat *.none")  # error: *.none
+
+def broken():
+    fail("no way")
+
+sh_ok("example.broken")  # error: no way
+```
+
+### Files
+
+| Function | Result | Errors |
+| --- | --- | --- |
+| `read(path)` | the content as a string | the file cannot be read |
+| `write(path, text)` | `None`. Makes the file, or replaces its content. A new file has the mode 644 less the umask, an old one keeps its mode | the folder is not there |
+| `exists(path)` | if there is something. A link without a target does not exist | |
+| `mkdir(path)` | `None`. Makes the folder and those above it | a file is in the way |
+| `glob(pattern, [dirs = False])` | the files that match, sorted, or the folders. `*` and `?` stay in one folder, `**` is any depth, and names with a dot at the start match too. A result has no `./` and no `//`. No match gives `[]` | a folder cannot be read |
+| `which(name)` | the path of a program on `PATH`, or `None` | |
+| `beside(name)` | the full path of what is beside the file that calls it, for data that comes with a module. `beside(".")` is its folder. Not there yet for a module of a package, which is alone in the store: rig-builder | it is not there, or the text is from `-c` |
+| `rig_exe()` | the path of rig, to start it again | |
+| `stat(path)` | not there yet: rig-builder. `struct(kind, mode, size, mtime)` | |
+| `download(url, to)` | not there yet: rig-recipes. HTTP with redirects and a proxy, into a file | |
+
+`cp`, `mv`, `rm`, `ln`, `chmod` and `touch` have no function: they are commands inside of rig, so `sh` needs no
+program for them. Bytes are joined with `+`: `write(to, read(a) + read(b))`.
+
+```python
+mkdir("d/e")
+sh("printf '\\377\\000' > d/b.txt")
+write("d/e/a.txt", "")
+glob("**/*.txt")  # -> ["d/b.txt", "d/e/a.txt"]
+glob("d/*", dirs = True)  # -> ["d/e"]
+glob("./d//*.txt")  # -> ["d/b.txt"]
+glob("d/e/../*.txt")  # -> ["d/b.txt"]
+glob("*.none")  # -> []
+list(read("d/b.txt").elem_ords()) # -> [255, 0]
+exists("d/none")  # -> False
+write("none/x", "")  # error: none/x
+beside("hello.star") == beside(".") + "/hello.star"  # -> True
+beside("none.star")  # error: none.star
+which("no-such-program")  # -> None
+exists(rig_exe())  # -> True
+```
+
+### Directory and environment
+
+| Function | Result | Errors |
+| --- | --- | --- |
+| `cd(dir)` | `None`. Changes the directory of this thread | it is no folder |
+| `getenv(name, [default])` | the value as a string. `getenv("PWD")` is the current directory | the name is not set, and there is no default |
+| `setenv(NAME = value…)` | `None`. A value is a string, an int or a bool (`True` becomes `true`) | `PWD`, or a NUL in the value |
+| `unsetenv(name…)` | `None`, also when it was not set | `PWD` |
+| `scoped(f, …)` | what `f(…)` gives. What it did to the directory and the environment ends with it | those of `f` |
+| `args` | no function: the list of the arguments of the script | |
+
+```python
+setenv(CC = "cc", N = 1)
+getenv("CC") + getenv("N")  # -> "cc1"
+getenv("NOTHING")  # error: NOTHING is not set
+getenv("NOTHING", "x")  # -> "x"
+
+def change():
+    setenv(CC = "clang")
+    return sh_out('echo "$CC"')
+
+scoped(change)  # -> "clang"
+getenv("CC")  # -> "cc"
+unsetenv("CC")
+getenv("CC", None)  # -> None
+```
+
+### Flow
+
+| Function | Result | Errors |
+| --- | --- | --- |
+| `par(f, items, [jobs])` | the results of `f(item)` in the order of the items. `jobs` calls run at once, without it one for each processor. Each call has its own copy of the directory and the environment. What the calls share is frozen | the first one in the order of the items. All calls run first |
+| `closure(roots, next, [key])` | the roots and all that `next(item)` gives for them, first in, first out. Each item comes once, and `next` sees it once. `key(item)` says what is the same item | `next` gives no list, or a key is a list or a dict |
+| `attempt(f, …)` | `struct(ok, value, error)`: `value` is what `f(…)` gives, or `error` is the message | |
+| `struct(name = value…)` | a value with these fields | |
+| `log(text)` | `None`. Writes a line to the log (stderr). `print` writes to the output | |
+| `set_build(c)` | `None`. Shell text gives `c` to each function whose first parameter is `c`. For `main.star`, in `main`: what the top level of a file sets does not reach `main` | |
+| `every(seconds, f)` | not there yet: rig-builder. Calls `f(last)` after each interval, in a thread of its own, until the build ends. `last` is what `f` gave before, at first `None`. An error of `f` goes to the log and ends the calls, not the build | |
+| `load_module(path)` | not there yet: rig-builder. Loads a file by a path that the script computes. Only for `main.star` and uptrack. A proposal: also for `repkgs options`, which loads each build system | |
+
+```python
+par(lambda n: n * n, [3, 1, 2])  # -> [9, 1, 4]
+seen = []
+par(seen.append, [1])  # error: frozen
+needs = {"app": ["b", "a"], "a": ["c"], "b": ["c"], "c": ["a"]}
+closure(["app"], lambda n: needs[n])  # -> ["app", "b", "a", "c"]
+closure([3], lambda n: [n - 1] if n else [])  # -> [3, 2, 1, 0]
+bad = attempt(lambda: fail("no", 1))
+(bad.ok, bad.value, "no 1" in bad.error)  # -> (False, None, True)
+
+def loop(n):
+    return loop(n - 1) if n else 0
+
+loop(2)  # error: called recursively
+```
+
+### Text and data
+
+| Function | Result | Errors |
+| --- | --- | --- |
+| `from_json(text)` | the value | it is no JSON |
+| `to_json(value, [indent = 0])` | the text. Dicts keep their order. `indent` is the number of spaces for each level | a key is no string, a string is no UTF-8, or JSON has no such value, as for `nan` and infinity |
+| `from_toml(text)` | a dict with its keys sorted. A date is a string with a time and without parts of a second: `2026-12-28` gives `"2026-12-28T00:00:00Z"` | it is no TOML |
+| `re_sub(pattern, repl, text)` | the text with each match replaced. `${1}` in `repl` is a group | the pattern is wrong |
+| `re_find(pattern, text)` | the first match and its groups as a tuple of strings, or `None`. A group without a match is `""` | the pattern is wrong |
+| `sha256(text)` | the hash of the bytes, in hex | |
+| `base64_to_hex(text)` | the bytes in hex | it is no base64 with `=` at the end |
+| `from_yaml(text)` | not there yet: rig-fetchers. The value | |
+| `from_xml(text)` | not there yet: rig-builder. `struct(tag, attrs, children)`; text is a string in `children` | |
+| `to_toml(value)` | not there yet: rig-builder. The text | |
+| `cli(commands)` | not there yet: rig-repkgs. Subcommands, flags, `--help` and the exit code of a script for people | |
+
+The patterns are those of Go ([RE2](https://github.com/google/re2/wiki/Syntax)), without a look ahead or back.
+`(?m)` makes `^` and `$` match at each line.
+
+```python
+to_json({"b": [1, None], "a": True})  # -> '{"b":[1,null],"a":true}'
+to_json({"a": 1}, indent = 2)  # -> '{\n  "a": 1\n}'
+to_json({1: 2})  # error: key is int
+to_json([float("nan")])  # error: JSON has no nan
+to_json(-float("inf"))  # error: JSON has no -inf
+to_json(sh_out("printf '\\377'"))  # error: no UTF-8
+from_json('{"a": 1.5}')["a"]  # -> 1.5
+from_json("{")  # error: json
+from_toml("b = 1\na = [2026-12-28]")  # -> {"a": ["2026-12-28T00:00:00Z"], "b": 1}
+re_sub("(?m)^v([0-9]+)", "${1}.0", "v1\nv2")  # -> "1.0\n2.0"
+re_find("lib([a-z]+)(x)?", "/libz.so")  # -> ("libz", "z", "")
+re_find("none", "text")  # -> None
+sha256("")[:8]  # -> "e3b0c442"
+base64_to_hex("AAH/")  # -> "0001ff"
+```
+
+## The module `@host`
+
+Only `rig tool` has it, so a `load("@host", …)` in a build is an error. All of it is not there yet.
+
+| Function | Result | Ticket |
+| --- | --- | --- |
+| `now()`, dates and durations | the clock | rig-bench |
+| a temporary folder | its path | rig-bench |
+| `http_get(url, headers)` | `struct(status, headers, body)`, also for 304 and 403 | rig-uptrack |
+
+## The shell
+
+The shell is a subset of POSIX: a script that ends well in rig does the same in `dash` in the locale
+`C.UTF-8`, apart from the two points in bold and the small differences below. All else is an error with its line.
 
 - It has words and quotes, `$x`, `${x:-y}`, `${x#y}`, `${x%y}`, `"$@"`, `$(…)`, `|`, `&&`, `||`, `!`,
   redirects, here-documents, `x=y`, `export`, `cd`, `command`, `set --`, `if`, `for`, `case`, `test`,
   globs. A `\` at the end of a line stands between two words or in `" "`, not inside of a bare word.
-  `mkdir cp mv rm ln chmod touch cat echo printf pwd` are inside of rig, with the options that
-  the set uses; `command cp …` starts the program.
-- **A variable without quotes is one word**, with any value, and its value is never shell text, a
-  pattern or an option. More words come from `"$@"` and from a glob in the text.
-- **`mod.fn_name` calls a Starlark function** when this text has the module `mod`: the file itself and
-  what it loads. `--undo` is `undo = True`, `--jobs=4` is `jobs = "4"`, all else is a string. A string or
-  a list of strings goes to the output, `False` is exit code 1. `stdin()` has the text before a `|`. A
-  first parameter `c` gets the build. `command mod.name` is always a program.
+- It does not have functions, `while`, `eval`, `.`, `trap`, `&`, backquotes, arithmetic and `( )`. Each is an error
+  before the first command runs.
+- **A variable or a `$(…)` without quotes is one word**, with any value, and its value is never shell text, a
+  pattern or an option. More words come from `"$@"` and from a glob in the text. So `for f in $x` and
+  `for f in $(…)` are errors.
+- **`mod.fn_name` calls a Starlark function** when this text has the module `mod`.
+
+```sh
+set -- -O2 -Wall             # a list of words
+show "$@" "$file" -o out     # -> [-O2][-Wall][my file.c][-o][out]
+name=libz.so.1
+echo "${name%.so*}" "${name#lib}" "${none:-default}"     # -> libz z.so.1 default
+printf '%s\n' b a >list
+test -f list && cat list | sort >sorted
+for f in *; do echo "$f"; done
+# -> list
+# -> sorted
+case $name in *.so*) echo shared ;; *) echo other ;; esac     # -> shared
+if ! test -e none; then echo "none is not there"; fi     # -> none is not there
+```
+
+```sh rig only
+show $file $empty end        # -> [my file.c][][end]
+star='*'
+show $star                   # -> [*]
+show $(echo "a b"; echo c)   # -> [a b
+# -> c]
+for f in $file; do echo $f; done     # error: "$@"
+for f in $(ls); do echo $f; done     # error: "$@"
+while true; do true; done    # error: while
+echo $((1 + 1))              # error: arithmetic
+```
+
+### Commands inside of rig
+
+They do the same on Linux, macOS and Windows, with the options that the set uses. Another option is an error,
+and `command cp …` starts the program. All other names come from `PATH`.
+
+| Command | Options | Notes |
+| --- | --- | --- |
+| `mkdir` | `-p` | |
+| `cp` | `-r` `-R` `-a` `-p` `-L` `-P` `-f` `-s` `-l`, `--no-preserve=mode` | `-s` wants absolute paths |
+| `mv` | `-f` | also to another file system |
+| `rm` | `-r` `-R` `-f` | `-f`: no error when a file is not there |
+| `ln` | `-s` `-f` `-n` | |
+| `chmod` | `-R` | a mode such as `755`, `u+w,go-w` or `a+rX`. `+x` leaves out what the umask forbids, as in dash. `-w` and `=r` without a letter before them are an error |
+| `touch` | `-d @SECONDS` | |
+| `cat` | | files, or the input |
+| `echo` | `-n` | a `\` with a meaning in some shells is an error: use `printf` |
+| `printf` | | `%s %b %d %x %X %o %%`, with a width and flags, and escapes in the text. Another format is an error |
+| `pwd` | | |
+| `test` | `-n -z -e -f -d -s -L -h -r -w -x`, `= != -eq -ne -lt -le -gt -ge`, `!` | no `-a` and `-o`: use `&&` and `\|\|` |
+| `[` | as `test` | |
+| `true` | | |
+| `false` | | |
+| `:` | | |
+
+An option stands before the names. It stands in the text or comes from `"$@"`, which is for lists of flags. Another
+value that starts with `-` is an error, so that a name of a file is never an option. Write `--` before such a
+value, and before `"$@"` when it has names of files: `rm -- "$@"`.
+
+```sh
+mkdir -p a/b
+printf '%03d|%-4s|%x\n' 7 ab 255 | cat     # -> 007|ab  |ff
+echo one >a/x
+cp -r a c; mv c/x c/y; rm -rf a
+chmod 600 c/y; chmod -R u+w,go-w,a+rX c
+touch -d @0 c/b
+ln -s y c/link
+cat c/link     # -> one
+echo c/*     # -> c/b c/link c/y
+dash=-r
+touch -- $dash; rm -- $dash
+set -- -p d/e; mkdir "$@"; echo d/*     # -> d/e
+```
+
+```sh rig only
+dash=-r
+rm $dash     # error: options go first
+chmod -- -w f     # error: depends on the umask
+cp --parents a b     # error: --parents is not in rig
+printf '%c' x     # error: the format "%c"
+```
+
+### Functions of modules in shell text
+
+A name in shell text is a call when it stands there as `mod.fn_name` and this text has the module `mod`.
+
+- `mod` is the name of the file without `.star`, `fn_name` is the name in Starlark, and a `-` in the name of the
+  file is `_`. When the file exports a struct with its own name, `fn_name` is a field of it. A name that starts
+  with `_` is only for its own file.
+- In a `.star` file, the text has the file itself and what it loads. An inline phase has the modules of
+  `builder/`, the build systems in `uses` and the modules of the package.
+- When the module has no such function it is an error, also in an `if`, and rig does not look in `PATH`. It is the same for a `-` in
+  the name. All other names with a dot are programs, and `command mod.name` is always one.
+- Arguments are strings. `--undo` is `undo = True`, `--jobs=4` is `jobs = "4"`, a `-` in the name of an
+  option is `_`, and after `--` all are positional. `"$@"` can bring options, the value of another
+  variable is never one. A first parameter `c` gets the build.
+- A string goes to the output with a line end, and a list of strings gives one line for each. `None` prints nothing,
+  `False` is exit code 1, and another type is an error.
+- `fail()` stops the phase, also in an `if`, before `||`, and in `sh_ok` and `sh_result`.
+- What the function does to the environment stays in the script, and the directory does not change. In a pipe and in `$(…)`
+  the environment ends there too, as in dash. `stdin()` has the text before the `|`.
+
+```python my_mod.star
+def linklib(name, version = ""):
+    return "lib" + name + ".so" + version
+
+def names(*all, undo = False):
+    return ["undo"] + list(all) if undo else list(all)
+
+def has(x):
+    return x == "yes"
+
+def upper():
+    return stdin().upper().strip()
+
+def go_on(c):
+    setenv(JOBS = c.njobs)
+
+def broken():
+    fail("no way")
+```
+
+```sh rig only
+ln -s x "$(my_mod.linklib ncurses --version=.6)"
+echo *                                    # -> libncurses.so.6
+my_mod.names --undo a -- --b              # -> undo
+# -> a
+# -> --b
+if my_mod.has no; then echo wrong; else echo "no"; fi     # -> no
+printf 'a\nb' | my_mod.upper              # -> A
+# -> B
+set -- --undo a; my_mod.names "$@"        # -> undo
+# -> a
+my_mod.go_on
+echo "$JOBS"                              # -> 4
+if my_mod.none; then true; fi             # error: the module my_mod has no none
+if my_mod.go-on; then true; fi            # error: my_mod.go_on
+if my_mod.no-such; then true; fi          # error: the module my_mod has no no_such
+if my_mod.broken || true; then true; fi   # error: no way
+my_mod._hidden                            # error: only for its own file
+```
 
 Small differences to dash with coreutils:
 
@@ -69,22 +424,120 @@ Each command that fails stops the script, but not where the script asks for its 
 As in dash, `test -f x && rm x` goes on when there is no `x`, and `mkdir a && cp b a` when `mkdir`
 fails. When such a line is the last one, the script fails.
 
+A glob without a match is an error of the script, as is a variable that is not set. So `if`, `||`, `sh_ok` and `rm -f` do not
+catch it: a wrong pattern must not hide. For files that are there only at times, use `glob()` in a Starlark function,
+or ask for a name with `test -e`.
+
+```sh rig only
+rm -f *.none || true     # error: *.none
+if cat *.none; then true; fi     # error: *.none
+rm -f none.txt
+false || echo "asked"     # -> asked
+false | cat     # error: exit code 1
+```
+
 ## State
 
 `cd(dir)`, `setenv(CC = "cc")` and `unsetenv("CC")` change the current thread. `scoped(f, …)` calls `f`
 with a copy of both. `par(f, items)` gives each item a copy, keeps the order of the results, and freezes
 what the threads share. So does a pipe with a function in it.
 
-For `main.star`:
+### What a later phase sees
 
-- `set_build(c)`: the build that shell text gives to functions.
+`sh_phase` does the first line of this table, but it starts in the current directory: `main.star` does the `cd` before
+it. The rest is not there yet: rig-builder.
+
+| What runs | Where it starts | Its environment | Its directory |
+| --- | --- | --- | --- |
+| an inline phase | the workdir of the first system in `uses`, or `$src` when there is none | stays | ends with it |
+| `setup` of a build system | its own workdir, which is made when it is not there | stays | stays |
+| a phase of a build system | its own workdir | ends with it | ends with it |
+| a phase in a module of the package | where `prepare` and the last `setup` ended | stays | ends with it |
+
+`workdir(c)` is a field of the struct of each build system. For `cmake` and `meson` it is `c.build`, for most others
+the folder of the project in the source.
+
 - `sh_phase(name, text, modules = {"core": core}, vars = {"src": c.src})` runs an inline phase. Its
-  environment stays, its directory and its variables end with it. Programs do not get `vars`.
+  variables end with it, and programs do not get `vars`: `$src`, `$build`, `$njobs`, `$testsRun` and
+  `$cache`. `$out` is in the environment. A name that is in the environment too is an error.
+- `x=y` changes the environment when `x` is in it. When not, it is a variable of this phase. `export` is always the
+  environment. `x=y command` is only for this command, also before `mod.fn_name`; before `cd`, `export` and
+  `set` it is an error.
+- `"$@"` is empty at the start of a phase.
+
+```python
+setenv(MODE = "old", out = "/o")
+sh_phase("one", 'MODE=new; mine=1; export KEPT="$src"; mkdir d; cd d', vars = {"src": "/s"})
+(getenv("MODE"), getenv("KEPT"), getenv("mine", None)) # -> ("new", "/s", None)
+getenv("PWD").endswith("/d")  # -> False
+sh_phase("two", 'test "$mine"')  # error: mine
+sh_phase("three", "sh -c 'echo [$src$out]' > seen", vars = {"src": "/s"})
+read("seen")  # -> "[/o]\n"
+```
+
+### The build `c`
+
+Not there yet: rig-builder. `c` is what `prepare` made. Its fields are those of `ctx` in `builder/core.nu`, with the same names:
+
+| Field | What it is |
+| --- | --- |
+| `spec` | a dict with what `package.nix` gives, frozen |
+| `out`, `dest` | the output, and where the files go that become the output |
+| `src`, `build` | the source, and a folder for a build outside of it |
+| `deps`, `roots` | the dependencies, and the folders to search |
+| `platform` | the platform that the package is for |
+| `njobs`, `testsRun`, `cache` | the number of jobs, if tests run, and if there is a cache of the compiler |
+| `options` | one field for each build system in `uses`: `c.options.cargo.flags`. Another one is an error |
+
+`c.set_spec("vcxproj.properties", value)` is the only way to change it, and later phases see it. In a function
+that `par` runs it is an error. `prepare` merges the table `OPTIONS` of each system with what the package
+gives. An unknown name or a wrong type stops the build before the first phase. The types are `list`,
+`record`, `string`, `bool` and `int`.
+
+### Values from Nix
+
+- **Shell text.** A plain value can stand in the text: `${platform.cpu}`. A value that can have a quote, a space
+  or a `$` goes through `env.NAME`, and the text has `$NAME`. A list of store paths can stand after `for d in`.
+- **A function in a `.star` file** (a proposal, not there yet: rig-builder). A string goes through `env.NAME` and
+  `getenv`. All else, above all a list, goes through a new field `vars` of `package.nix`. It arrives as JSON,
+  so a list stays a list:
+
+```nix
+vars = { inherit toolchain; target = [ "a" "b" ]; };    # package.nix
+```
+
+```python not there yet
+def headers(c):
+    for t in c.spec["vars"]["target"]:
+        sh('make "$t"', t = t)
+```
+
+### The check of all phases
+
+A proposal, not there yet: rig-phases-check. `rig check --phases FILE` reads JSON that Nix writes: a list with one
+entry for each package and platform.
+
+```python not there yet
+[{
+    "package": "jq",
+    "platform": "x86_64-linux",
+    "uses": ["autotools"],
+    "env": ["CFLAGS"],
+    "modules": {"core": "/nix/store/…/core.star"},
+    "phases": [{"name": "autotools.build"}, {"name": "sh-alias", "run": "ln -s bash \"$out/bin/sh\""}],
+}]
+```
+
+`modules` has the path of each file, so rig searches for none. A name in the list of phases is checked as a call in
+shell text is.
 
 ## Source
 
 `shparse.go` reads the text, `shrun.go` runs it, `shglob.go` has the patterns and `shcmds.go` the
 commands inside of rig. What only one system has is in `os_unix.go` and `os_windows.go`.
+
+`spec_test.go` runs the examples of this file. A test fails when a function or a command of rig is not in it.
+After a change of this file alone use `go test -count=1`: the cache of Go does not see it.
 
 `go test` wants `dash` and `make` on `PATH`. `testdata/shell` has the scripts: `same` (the same output and
 files as in dash), `refuse` (the first line is a part of the message), and `unquoted` (without quotes in
