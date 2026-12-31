@@ -671,6 +671,7 @@
 "go.yaml.in/yaml/v3@v3.0.5" = { mod = "sha256-S/neiJHU1xUH2SVoAi+CQfuCjY0KbJIEwTC/Aw8+Oy8=", zip = "sha256-8tcMqjX2YoOuxYuImvjF8Hw3TFk0vienOMEhUmPhkgU=" }
 "go.yaml.in/yaml/v3@v3.0.6" = { mod = "sha256-S/neiJHU1xUH2SVoAi+CQfuCjY0KbJIEwTC/Aw8+Oy8=", zip = "sha256-XsaxVM7QW1/osVrvEofWR6cMmlP0OqFOQtK7Wu5s/6w=" }
 "go.yaml.in/yaml/v4@v4.0.0" = { mod = "sha256-1CoBSdpGRfP8nQj1tNQwLfkjSQjEjmIsWu7xbGjt69U=", zip = "sha256-Bv0SncDFF6rNnVDR36+iua6gQBeVl4aqd+3zoh0AywA=" }
+"golang.org/x/crypto/x509roots/fallback@v0.0.0-20261222204925-9fdfd382df7f" = { mod = "sha256-ooEyVyq3ooa+Azs4Ut4UXyXuDWqU9z0ByiIf32t76CU=", zip = "sha256-jngu3Xq/z4X6/DQH8KxW/ryi4FNFS9AhNnOODqTxW5M=" }
 "golang.org/x/crypto@v0.0.0-20190308221718-c2843e01d9a2" = { mod = "sha256-M+0HClpm4JYGhaxThkQOG1mJnnTYo4oRgGhecqIZXe0=" }
 "golang.org/x/crypto@v0.0.0-20190510104115-cbcb75029529" = { mod = "sha256-OrnwH0YQ/ns5vYXWjo2XglNR5+KCw5zaQUV8KidvO+M=" }
 "golang.org/x/crypto@v0.0.0-20190605123033-f99c8df09eb5" = { mod = "sha256-OrnwH0YQ/ns5vYXWjo2XglNR5+KCw5zaQUV8KidvO+M=" }

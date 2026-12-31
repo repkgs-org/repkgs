@@ -1,0 +1,16 @@
+load("checks.star", "done", "expect", "has_debug")
+
+def main():
+    pkg = getenv("pkg")
+    has_debug("bin/hello")
+    has_debug("lib/libgreet.so.1.2")
+    expect("lib/, not lib64/", exists(pkg + "/lib/libgreet.so"))
+    expect("soname links relative", readlink(pkg + "/lib/libgreet.so.1") == "libgreet.so.1.2")
+    cfg = read(pkg + "/lib/cmake/greet/greetConfig.cmake")
+    expect("exported libm not a sysroot path", not re_find('sysroot-[^"]*/libm\\.', cfg))
+    e = from_json(read(pkg + "/nix-support/exports.json"))
+    expect("exports.json not at the root, where packages would clash on it", not exists(pkg + "/exports.json"))
+    expect("exports: include dir", "include" in e["includeDirs"])
+    expect("exports: pkgconfig dir", "lib/pkgconfig" in e["pkgconfigDirs"])
+    expect("exports: libs", "greet" in e["libs"])
+    done()

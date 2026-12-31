@@ -1,4 +1,4 @@
-# GHC -jsem tokens served from jigd slots (builder/systems/cabal.nu runs cabal under it)
+# GHC -jsem tokens served from jigd slots (builder/systems/cabal.star runs cabal under it)
 { package }:
 package {
   name = "jsem";
@@ -11,13 +11,17 @@ package {
       name = "build";
       run = ''
         # the same default jig has: the daemon socket in the state dir next to the store
-        let flags = [-std=c++26 -O2 -Wall -Wextra -Werror -UNDEBUG $"-DJSEM_DEFAULT_SOCK=\"($env.NIX_STORE | path dirname)/var/nix/jigd/socket\"" broker.cc]
-        if $c.testsRun {
-          x c++ ...$flags jsem_test.cc -o jsem_test
-          x ./jsem_test
-        }
-        mkdir $"($c.out)/bin"
-        x c++ ...$flags main.cc -o $"($c.out)/bin/jsem"
+        flags=(
+          -std=c++26 -O2 -Wall -Wextra -Werror -UNDEBUG
+          -DJSEM_DEFAULT_SOCK=\"$(dirname $NIX_STORE)/var/nix/jigd/socket\"
+          broker.cc
+        )
+        if test $testsRun = true; then
+          c++ $flags jsem_test.cc -o jsem_test
+          ./jsem_test
+        fi
+        mkdir -p $out/bin
+        c++ $flags main.cc -o $out/bin/jsem
       '';
     }
   ];

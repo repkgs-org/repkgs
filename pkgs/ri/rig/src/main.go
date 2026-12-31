@@ -1,4 +1,4 @@
-// rig runs the build scripts of repkgs: Starlark, with a small POSIX shell inside.
+// rig runs the build scripts of repkgs: Starlark, with a small command language inside.
 package main
 
 import (
@@ -20,9 +20,10 @@ type loader struct {
 	path    []string
 	globals starlark.StringDict
 	mods    map[string]*loaded
-	// what each file loads, by the name that shell text has for it. nil: two files with one name
-	loads map[string]map[string]starlark.StringDict
-	st    *state
+	tops    map[string]map[string]nameKind // the names at the top of each file
+	st      *state
+	start   string              // the file that rig starts
+	host    starlark.StringDict // the module @host, for `rig tool`
 }
 
 type loaded struct {
@@ -31,7 +32,7 @@ type loaded struct {
 }
 
 func newLoader(st *state, path ...string) *loader {
-	return &loader{path: path, globals: universe(), mods: map[string]*loaded{}, loads: map[string]map[string]starlark.StringDict{}, st: st}
+	return &loader{path: path, globals: universe(), mods: map[string]*loaded{}, tops: map[string]map[string]nameKind{}, st: st}
 }
 
 func (l *loader) find(from, name string) (string, error) {
@@ -61,24 +62,20 @@ func shellName(file string) string {
 }
 
 func (l *loader) load(from, name string) (starlark.StringDict, error) {
+	if name == hostModule {
+		if l.host == nil {
+			return nil, errors.New("@host is only for `rig tool`: a build must not depend on it")
+		}
+		return l.host, nil
+	}
 	p, err := l.find(from, name)
 	if err != nil {
 		return nil, err
 	}
-	vals, err := l.file(p)
-	if err != nil {
-		return nil, err
-	}
-	mods := l.loads[from]
-	if mods == nil {
-		mods = map[string]starlark.StringDict{}
-		l.loads[from] = mods
-	}
-	mods[shellName(p)] = vals
-	return vals, nil
+	return l.file(p, true)
 }
 
-func (l *loader) file(p string) (starlark.StringDict, error) {
+func (l *loader) file(p string, byLoad bool) (starlark.StringDict, error) {
 	if m, ok := l.mods[p]; ok {
 		if m == nil {
 			return nil, fmt.Errorf("%s: modules load each other", p)
@@ -89,35 +86,25 @@ func (l *loader) file(p string) (starlark.StringDict, error) {
 	src, err := os.ReadFile(p)
 	var vals starlark.StringDict
 	if err == nil {
-		vals, err = l.exec(p, string(src))
+		vals, err = l.exec(p, string(src), byLoad)
 	}
 	l.mods[p] = &loaded{vals, err}
 	return vals, err
 }
 
-// modulesOf: the shell text of a function has its file and the files that this one loads
-func (l *loader) modulesOf(f *starlark.Function) map[string]module {
-	file := f.Position().Filename()
-	out := map[string]module{}
-	for n, vals := range l.loads[file] {
-		out[n] = moduleOf(n, dictModule(vals))
-	}
-	if n := shellName(file); identRe.MatchString(n) {
-		out[n] = moduleOf(n, dictModule(f.Globals()))
-	}
-	return out
-}
-
-func (l *loader) exec(file, src string) (starlark.StringDict, error) {
+// exec runs a file. byLoad: another file loads it, so its top level can change no state
+func (l *loader) exec(file, src string, byLoad bool) (starlark.StringDict, error) {
 	f, err := options.Parse(file, src, 0)
 	if err != nil {
 		return nil, err
 	}
+	l.tops[file], _ = bindNames(f)
 	prog, err := starlark.FileProgram(f, l.globals.Has)
 	if err != nil {
 		return nil, err
 	}
 	t := l.thread()
+	ctxOf(t).byLoad = byLoad
 	t.Load = func(_ *starlark.Thread, name string) (starlark.StringDict, error) { return l.load(file, name) }
 	vals, err := prog.Init(t, l.globals)
 	vals.Freeze()
@@ -130,11 +117,12 @@ func (l *loader) thread() *starlark.Thread {
 
 // script runs a file and then its function main. Text is the content of -c
 func (l *loader) script(file string, text *string) (err error) {
+	l.start = file
 	var vals starlark.StringDict
 	if text != nil {
-		vals, err = l.exec(file, *text)
+		vals, err = l.exec(file, *text, false)
 	} else {
-		vals, err = l.file(file)
+		vals, err = l.file(file, false)
 	}
 	if err != nil {
 		return err
@@ -146,23 +134,26 @@ func (l *loader) script(file string, text *string) (err error) {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: rig [--path DIR]... (FILE | -c TEXT) [ARG]...    run a file, then its function main\n       rig check FILE...    parse and resolve names, run nothing")
+	fmt.Fprintln(os.Stderr, "usage: rig [--path DIR]... (FILE | -c TEXT) [ARG]...    run a file, then its function main\n       rig build FILE [ARG]...    the same, for builder/main.star: load finds what is beside it\n       rig [--path DIR]... tool FILE [ARG]...    the same, with the module @host\n       rig [--path DIR]... check (FILE... | --phases JSON)    find wrong names, run nothing")
 	os.Exit(2)
+}
+
+// folders takes the --path options from the start of args
+func folders(args []string) (path, rest []string) {
+	for len(args) > 1 && args[0] == "--path" {
+		path, args = append(path, args[1]), args[2:]
+	}
+	return path, args
 }
 
 func main() {
 	args := os.Args[1:]
-	if len(args) > 1 && args[0] == "check" {
-		bad := false
-		known := universe()
-		known["args"] = none
-		for _, file := range args[1:] {
-			if err := check(file, known); err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				bad = true
-			}
+	if path, rest := folders(args); len(rest) > 0 && rest[0] == "check" {
+		if len(rest) == 1 {
+			usage()
 		}
-		if bad {
+		if bad := checkAll(path, rest[1:]); len(bad) > 0 {
+			fmt.Fprintln(os.Stderr, strings.Join(bad, "\n"))
 			os.Exit(1)
 		}
 		return
@@ -178,12 +169,23 @@ func main() {
 		}
 	}
 	l := newLoader(st)
+	// rig build DIR/main.star: the modules of a package load those of the builder by name
+	if len(args) > 0 && args[0] == "build" {
+		if len(args) < 2 {
+			usage()
+		}
+		args = append([]string{"--path", filepath.Dir(args[1])}, args[1:]...)
+	}
 	for len(args) > 1 && args[0] == "--path" {
 		dir, err := filepath.Abs(args[1])
 		if err != nil {
 			die(err)
 		}
 		l.path, args = append(l.path, dir), args[2:]
+	}
+	if len(args) > 0 && args[0] == "tool" {
+		l.host, args = host(), args[1:]
+		l.host.Freeze()
 	}
 	if len(args) == 0 {
 		usage()
@@ -211,22 +213,10 @@ func main() {
 	}
 }
 
-func check(file string, known starlark.StringDict) error {
-	src, err := os.ReadFile(file)
-	if err != nil {
-		return err
-	}
-	f, err := options.Parse(file, src, 0)
-	if err != nil {
-		return err
-	}
-	_, err = starlark.FileProgram(f, known.Has)
-	return err
-}
-
 // die shows the calls of the innermost error: a function that shell text called has more of them than
 // the `sh` around it
 func die(err error) {
+	cliQuit(err)
 	var inner *starlark.EvalError
 	for e := err; e != nil; {
 		var ee *starlark.EvalError

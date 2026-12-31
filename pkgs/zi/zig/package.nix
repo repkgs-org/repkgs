@@ -49,7 +49,7 @@ package {
   # stage3 is linked by zig itself, not through cc: no padded RUNPATH, no crt_interp. Treated like
   # an upstream binary, formatelf implants both
   prebuilt = true;
-  # zig's own cache (default $HOME/.cache). zig.nu saves and restores it through jigd
+  # zig's own cache (default $HOME/.cache). zig.star saves and restores it through jigd
   env.ZIG_GLOBAL_CACHE_DIR = "/build/zig-cache";
   phases.after."cmake.configure" = "zig.restore";
   phases.after."cmake.build" = "zig.store";

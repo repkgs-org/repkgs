@@ -16,11 +16,13 @@ package {
   phases.after."cabal.install" = {
     name = "test";
     run = ''
-      let html = (with-env {pandoc_datadir: /nonexistent} { "# a" | ^$"($c.out)/bin/pandoc" -t html | collect })
-      if $html !~ '<h1 id="a">a</h1>' { error make {msg: $"pandoc: wrong html: ($html)"} }
-      "function Str(s) return pandoc.Str(s.text:upper()) end" | save upper.lua
-      let lua = (with-env {pandoc_datadir: /nonexistent} { "abc" | ^$"($c.out)/bin/pandoc" -L upper.lua -t html | collect })
-      if $lua !~ '<p>ABC</p>' { error make {msg: $"pandoc: the Lua filter did not run: ($lua)"} }
+      html=$(echo "# a" | pandoc_datadir=/nonexistent $out/bin/pandoc -t html)
+      echo $html
+      case $html in *'<h1 id="a">a</h1>'*) ;; *) false ;; esac
+      echo 'function Str(s) return pandoc.Str(s.text:upper()) end' >upper.lua
+      lua=$(echo abc | pandoc_datadir=/nonexistent $out/bin/pandoc -L upper.lua -t html)
+      echo $lua
+      case $lua in *'<p>ABC</p>'*) ;; *) false ;; esac
     '';
   };
 }

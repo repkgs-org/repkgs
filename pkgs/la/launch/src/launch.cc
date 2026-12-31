@@ -9,7 +9,7 @@
 // Everything in the record is relative to the package root ({root}) or a store neighbour ({store}
 // = dirname of root), so the package and its closure relocate together. No shell is involved.
 //
-// Record (JSON, written by builder/launchers.nu):
+// Record (JSON, written by builder/launchers.star):
 //   {"program": "{root}/bin/.foo"                    or "{store}/<hash>-cpython/bin/python3",
 //    "args":    ["{root}/bin/.foo"],               prepended before the user's args
 //    "argv0":   "{argv0}",                         optional, default = program. {argv0} is what

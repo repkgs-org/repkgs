@@ -4,8 +4,8 @@
 # derivation below.
 #
 #   - The builder must be called `bash`. develop.cc refuses anything else: "'nix develop' only
-#     works on derivations that use 'bash' as their builder". A nu builder, which every package
-#     of this set uses, cannot be entered.
+#     works on derivations that use 'bash' as their builder". The builder of every package
+#     of this set is rig, so none can be entered.
 #   - Everything the shell offers is a plain environment variable here. There is no setup script
 #     and no stdenv, so PATH and the probe paths are written out rather than derived from
 #     buildInputs. get-env.sh sources `$stdenv/setup` only when `stdenv` is set, and it is not.

@@ -26,6 +26,6 @@ import ../llvm/subproject.nix
       "lld"
     ];
     # by name, not -flavor: on windows lld takes its flavor from the file it runs as, which
-    # builder/pe.nu keeps
+    # builder/pe.star keeps
     tests.version.set = "ld.lld --version";
   }

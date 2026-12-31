@@ -4,23 +4,23 @@ purl = "pkg:github/Mic92/repkgs"
 [[source]]
 key = "x86_64-linux"
 url = "https://github.com/Mic92/repkgs/releases/download/seed-{version}/seed-{version}-x86_64-linux.nar.xz"
-hash = "sha256-SeXFfroI8UhfUiw2fpx/0UL/ZbuxRwYpK0aMSZ8e7NA="
+hash = "sha256-FblUbTv595dbyId7a+lRv2WaW+Mxd1RttslCi6ox02E="
 unpack = true
 name = "seed"
 
 [[source]]
 key = "aarch64-linux"
 url = "https://github.com/Mic92/repkgs/releases/download/seed-{version}/seed-{version}-aarch64-linux.nar.xz"
-hash = "sha256-r7/5oMnwIjWD5BnNpIbK46ux4GnYI9esD+fpCXEwuP4="
+hash = "sha256-9Vj46r7tClo2MZaoAo015MMUuO/Iq5VDWtSHIidLYVc="
 unpack = true
 name = "seed"
 
 [[source]]
 key = "riscv64-linux"
 url = "https://github.com/Mic92/repkgs/releases/download/seed-{version}/seed-{version}-riscv64-linux.nar.xz"
-hash = "sha256-KjyA8Xkw4ZHqdnZRFoO0Bi+BN6rlGkJZpmUzNrIWwa8="
+hash = "sha256-d+mx7sr+Tsr3qcEKZ/48QuscXst8+8Gh0E1kbvO5zv4="
 unpack = true
 name = "seed"
 
 [pin]
-version = "4"
+version = "5"

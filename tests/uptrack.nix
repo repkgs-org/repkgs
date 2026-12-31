@@ -4,9 +4,9 @@
   system ? builtins.currentSystem,
 }:
 let
-  inherit (import ../nix/set.nix { inherit system; }) bootstrap;
-  inherit (bootstrap) seed;
-  # uptrack uses builder/sys-libs.nu by its place in the tree
+  set = import ../nix/set.nix { inherit system; };
+  inherit (set.bootstrap) seed;
+  # uptrack uses builder/sys-libs.star by its place in the tree
   tree = builtins.path {
     path = ../.;
     name = "uptrack-tree";
@@ -17,7 +17,8 @@ let
         within = dir: rel == dir || builtins.substring 0 (builtins.stringLength dir + 1) rel == dir + "/";
       in
       builtins.any within [
-        "builder/sys-libs.nu"
+        "builder/sys-libs.json"
+        "builder/sys-libs.star"
         "pkgs/up/uptrack"
       ]
       || builtins.elem rel [
@@ -34,10 +35,13 @@ derivation {
   outputHashMode = "recursive";
   outputHashAlgo = "sha256";
   PATH = "${seed}/bin";
-  builder = "${seed}/bin/nu";
+  builder = "${set.rig}/bin/rig";
   args = [
-    "--no-config-file"
-    "--include-path=${tree}/pkgs/up/uptrack/src${builtins.fromJSON "\"\\u001e\""}${./builder/lib}"
-    "${./uptrack/test.nu}"
+    "--path"
+    "${tree}/pkgs/up/uptrack/src"
+    "--path"
+    "${./builder/lib}"
+    "tool"
+    "${./uptrack/test.star}"
   ];
 }

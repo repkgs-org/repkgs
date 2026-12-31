@@ -1,5 +1,5 @@
 # upstream's std for the target, beside rust-bootstrap's host one when formatelf cross-builds
-# (builder/systems/cargo.nu overlays <toolchain>-std). Shares rust-bootstrap's sources.toml
+# (builder/systems/cargo.star overlays <toolchain>-std). Shares rust-bootstrap's sources.toml
 {
   variant,
   pkgs,
@@ -13,8 +13,9 @@ variant pkgs.rust-bootstrap {
       {
         name = "install";
         run = ''
-          x sh install.sh $"--prefix=($c.out)" --disable-ldconfig
-          rm -rf ...(glob $"($c.out)/lib/rustlib/{install.log,uninstall.sh,components,rust-installer-version,manifest-*}")
+          sh install.sh --prefix=$out --disable-ldconfig
+          cd $out/lib/rustlib
+          rm -rf install.log uninstall.sh components rust-installer-version manifest-*
         '';
       }
     ];

@@ -49,11 +49,6 @@ package {
   autotools.installFlags = [ "prefix=$(out)" ];
   # the preloader maps the loader and its PT_INTERP by hand, ours is relative with a stub entry.
   # It only pre-reserves address ranges, ntdll execs the loader directly without it
-  phases.after."autotools.install" = [
-    {
-      name = "no-preloader";
-      run = "rm $\"($c.out)/lib/wine/x86_64-unix/wine-preloader\"";
-    }
-  ];
+  remove = [ "lib/wine/x86_64-unix/wine-preloader" ];
   tests.version = "wine --version";
 }

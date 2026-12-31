@@ -11,11 +11,9 @@ package {
   autotools.makeFlags = [ "SHELL=$(CONFIG_SHELL)" ];
   tests.separate = true;
   tests.dependencies = [ buildPkgs.perl ];
-  phases.after."autotools.install" = [
-    {
-      # deprecated sh wrappers whose #! would be the build shell
-      name = "drop-egrep";
-      run = "cd $c.out; rm bin/egrep bin/fgrep";
-    }
+  # deprecated sh wrappers whose #! would be the build shell
+  remove = [
+    "bin/egrep"
+    "bin/fgrep"
   ];
 }

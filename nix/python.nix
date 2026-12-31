@@ -26,7 +26,7 @@ let
     ;
   norm = builtins.replaceStrings [ "_" "." ] [ "-" "-" ];
   namedBuild = names: map (n: buildPkgs.${n}) names;
-  # per PyPI name: C libraries to link, build tools, config settings (builder/sys-libs.nu)
+  # per PyPI name: C libraries to link, build tools, config settings (builder/sys-libs.star)
   table = (builtins.fromJSON (readFile ../builder/sys-libs.json)).python;
 
   # git sources: uv.lock has url?rev#sha and no content hash, so they are fetched here by commit
@@ -63,8 +63,8 @@ let
       extras ? [ ],
       groups ? [ ], # PEP 735 dependency groups, env and dev only
       prefer ? "wheel", # or "sdist", for every package the lock has both for
-      # per locked package, by PyPI name: { prefer, sys, tools, patches, env, run (nu, in its
-      # unpacked source), configSettings }
+      # per locked package, by PyPI name: { prefer, sys, tools, patches, env, run (shell text in its
+      # unpacked source, without the functions of builder/), configSettings }
       overrides ? { },
       sys ? [ ], # extra C libraries by package name, on top of sys-libs.json
       tools ? [ ], # extra build tools by package name

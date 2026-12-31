@@ -1,7 +1,7 @@
 # The `package` function: spec attrset -> derivation (+ `.tests` when tests.separate).
-# Validates field and option names at eval time, then generates the nu script
-#   use core.nu *; use prepare.nu; use finish.nu; use implant.nu; use <bs>.nu …; prepare; <bs> setup …; <phase> …; finish
-# that nu executes in a single nu process. Vocabulary: README.md "Writing a package".
+# Validates field and option names at eval time, then hands the spec to `rig build builder/main.star`,
+# which runs prepare, the setup of each build system, the phases and finish in one process.
+# Vocabulary: README.md "Writing a package".
 {
   platform,
   toolchain,
@@ -10,7 +10,8 @@
   buildSystems,
   baseTools,
   relocTools,
-  nu,
+  seed,
+  rig,
   # overrides applied to a spec before validation: name -> spec -> spec (nix/overrides.nix)
   edit,
   # [pin] sys in sources.toml names packages of the set
@@ -19,10 +20,7 @@
 }:
 let
   elf = platform.binfmt == "elf";
-  inherit (lib)
-    join
-    lines
-    ;
+  inherit (lib) join;
   inherit (builtins)
     all
     any
@@ -40,14 +38,38 @@ let
     length
     listToAttrs
     match
+    readDir
+    replaceStrings
     ;
 
-  # the builder modules every script imports: one string for the set
-  preludeCommon = "use ${tree}/core.nu *\nuse ${tree}/prepare.nu\nuse ${tree}/finish.nu\nuse ${tree}/implant.nu";
   tree = builtins.path {
     path = ../builder;
-    name = "build";
+    name = "builder";
+    # without fetch/ and its pep508.star: only nix/fetch.nix runs them, an edit there must not rebuild the set
+    filter =
+      p: t:
+      !elem (baseNameOf p) [
+        "fetch"
+        "pep508.star"
+      ]
+      && (t == "directory" || match ".*\\.(star|json|cmake|ts)" p != null);
   };
+  builderModules = listToAttrs (
+    map
+      (m: {
+        name = m;
+        value = "${tree}/${m}.star";
+      })
+      [
+        "beam"
+        "build-cache"
+        "core"
+        "exports"
+        "ghc-bindist"
+        "implant"
+        "names"
+      ]
+  );
   reserved = [
     "name"
     "features"
@@ -71,6 +93,7 @@ let
     "debug"
     "install"
     "links"
+    "remove"
     "completions"
   ];
 
@@ -82,7 +105,11 @@ let
     __contentAddressed = true;
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    builder = "${nu}/bin/nu";
+    builder = "${rig}/bin/rig";
+    args = [
+      "build"
+      "${tree}/main.star"
+    ];
     # platform facts autoconf would otherwise probe (or guess, when cross): nix/config.site
     CONFIG_SITE = "${../nix/config.site}";
     platform = {
@@ -118,7 +145,7 @@ let
           "${launch}/bin/launch.exe"
         else
           "";
-      # finish.nu runs the version check under it: a failed dlopen fails the build
+      # finish.star runs the version check under it: a failed dlopen fails the build
       dlaudit = if elf then "${dlaudit}/lib/dlaudit.so" else "";
       relocStub = "${toolchain}/lib/reloc_stub.bin";
     };
@@ -127,7 +154,7 @@ let
 in
 # sources: the package's sources.toml (nix/sources.nix) or null. It supplies version and source
 # unless package.nix sets them (local trees, demos)
-# dir: the package's directory, where a phase prefix that is no build system finds <prefix>.nu
+# dir: the package's directory, where a phase prefix that is no build system finds <prefix>.star
 sources0: dir: features: fn: args0:
 let
   edited = if edit == null then args0 else edit args0.name args0;
@@ -419,63 +446,8 @@ let
   # how the base tools test with perl (built with them) without a cycle
   testDeps = if testsRun then args.tests.dependencies or [ ] else [ ];
 
-  # same flags as treefmt's nu-typecheck, so what lints clean parses the same way here
-  # include path: a package's own module says `use core.nu *` wherever it lives
-  nuArgs = [
-    "--no-config-file"
-    "--include-path=${tree}"
-    "--experimental-options=[cell-path-types]"
-    "-c"
-  ];
-  # a phase as { test, body }: inline ones and package-module ones built here, a build system's
-  # come ready from nix/build-systems.nix. A prefix that is neither: nix reports "path …/<bs>.nu
-  # does not exist". An inline phase's env changes carry over to later phases, its cwd does not
-  phase =
-    s:
-    if isAttrs s then
-      {
-        test = s.name == "test";
-        body = "note phase ${s.name}\nlet pwd = $env.PWD\ndo --env {\ncd (${workdir})\nlet c = (ctx)\n${s.run}\n}\ncd $pwd";
-      }
-    else
-      bsPhases.${s} or (
-        let
-          p = match phaseRe s;
-        in
-        if p == null then
-          fail "phase '${s}' is not <build system or module>.<phase>"
-        else if elem (elemAt p 0) uses then
-          {
-            test = false;
-            body = "note phase ${s}\ndo {\ncd (${elemAt p 0} workdir)\n${elemAt p 0} ${elemAt p 1}\n}";
-          }
-        else
-          {
-            test = elemAt p 1 == "test";
-            body = "note phase ${s}\n${elemAt p 0} ${elemAt p 1}";
-          }
-      );
-  # "<bs>.<verb>" -> { test, body } for the build systems in use, ready made in build-systems.nix
-  bsPhases =
-    if length uses == 1 then
-      buildSystems.${head uses}.phase
-    else
-      foldl' (a: u: a // buildSystems.${u}.phase) { } uses;
-  # in the build script: test phases drop out when disabled or separate, and otherwise ask prepare
-  # (cross without binfmt decides at build time that tests cannot run)
-  phaseLine =
-    s:
-    let
-      p = phase s;
-    in
-    if !p.test then
-      p.body
-    else if !testsRun || separate then
-      ""
-    else
-      "if (ctx).testsRun {\n${p.body}\n}";
-  # a phase "zig.restore" whose prefix is no `uses` entry is the package's own module zig.nu next
-  # to package.nix, for phases too long to read inline. It imports the builder by bare name
+  # a phase "zig.restore" whose prefix is no `uses` entry is the package's own module zig.star
+  # next to package.nix, for phases too long to read inline
   modules =
     if !(args ? phases) then
       [ ]
@@ -489,46 +461,50 @@ let
           if p == null then null else head p
         ) phases
       );
-  # <store dir>/<m>.nu: nu names a module after its file, a bare store path would be <hash>-<m>
-  storeModule =
+  # what phases and shell text can call: these files of the builder, the build systems in `uses`, and the
+  # modules of the package, which can load the other .star files beside them
+  moduleFiles =
+    builderModules
+    // listToAttrs (
+      map (u: {
+        name = u;
+        value = "${tree}/systems/${u}.star";
+      }) uses
+    )
+    // packageModules;
+  packageModules = listToAttrs (
+    map (m: {
+      name = m;
+      value = "${
+        builtins.path {
+          path = dir;
+          name = "module";
+          filter =
+            p: _:
+            match ".*\\.star" p != null
+            && !elem (baseNameOf p) [
+              "update.star"
+              "bootstrap.star"
+            ];
+        }
+      }/${m}.star";
+    }) (modules ++ filter calledInText ownModules)
+  );
+  ownModules = map (n: head (match "(.*)\\.star" n)) (
+    filter (n: match ".*\\.star" n != null && n != "update.star" && n != "bootstrap.star") (
+      attrNames (readDir dir)
+    )
+  );
+  # shell text calls a module as `mod.fn_name`, also when no phase in the list names it
+  calledInText =
     m:
-    "${
-      builtins.path {
-        path = dir;
-        name = "module";
-        filter = p: _: baseNameOf p == "${m}.nu";
-      }
-    }/${m}.nu";
-  prelude = [
-    preludeCommon
-  ]
-  ++ map (u: "use ${tree}/${buildSystems.${u}.module}") uses
-  ++ map (m: "use ${storeModule m}") modules;
-  # each build system's OPTIONS table for prepare.nu to merge the spec over
-  systemsArg = "{${join ", " (map (u: "${u}: $" + u + ".OPTIONS") uses)}}";
-  # Build-system phases use their workdir; inline phases use the first system's (or src).
-  # Package modules manage their own cwd. setup exports env, hence --env
-  workdir = if uses == [ ] then "(ctx).src" else "${builtins.head uses} workdir";
-  setups = map (u: buildSystems.${u}.setup) uses;
-  # also `pkg.script`: lints/package-scripts.nu has nu parse it before anything builds
-  script = lines (
-    prelude
-    ++ [ "prepare ${systemsArg}" ]
-    ++ setups
-    ++ map phaseLine phases
-    ++ [ (if separate then "finish --keep-tree" else "finish") ]
-  );
-  testScript = lines (
-    prelude
-    ++ [ "prepare ${systemsArg} --from-tree ${drv.tree}" ]
-    ++ setups
-    ++ map (p: p.body) (filter (p: p.test) (map phase phases))
-    ++ [ "finish tests" ]
-  );
-
+    !elem m (uses ++ modules)
+    && any (
+      s: isAttrs s && replaceStrings [ "${replaceStrings [ "-" ] [ "_" ] m}." ] [ "" ] s.run != s.run
+    ) phases;
   # an upstream-binary package says `prebuilt`, or one of its build systems does (pyapp: wheels)
   prebuilt = args.prebuilt or (any (u: buildSystems.${u}.prebuilt == true) uses);
-  # DWARF goes to the `debug` output (finish.nu). false when the build cannot be made to keep it
+  # DWARF goes to the `debug` output (finish.star). false when the build cannot be made to keep it
   debug = args.debug or (prebuilt == false);
   # [pin] sys of sources.toml. null: no sources.toml, dependencies are all by hand
   sys = args.sys or (if sources == null then null else sources.sys);
@@ -555,7 +531,7 @@ let
       }) uses
     )
     // {
-      # sys for sys-libs.nu `check`
+      # sys for sys-libs.star `check`
       inherit
         phases
         prebuilt
@@ -563,7 +539,7 @@ let
         sys
         ;
     }
-    # resolved values, for phases: `(ctx).spec.features.tls`
+    # resolved values, for phases: `c.spec["features"]["tls"]`
     // (if features == { } then { } else { inherit features; });
   # PATH order: the base tools (GNU userland, then the seed) go last and only once, so a build
   # system that lists the seed as its `sh` does not pull toybox ahead of coreutils and grep
@@ -578,6 +554,8 @@ let
     )
     ++ base;
   common = setCommon // {
+    inherit seed; # its static `install` (builder/systems/autotools.star)
+    modules = moduleFiles;
     inherit src;
     inherit (args) version;
     patches = args.patches or [ ];
@@ -586,7 +564,7 @@ let
       tests = if separate then [ ] else testDeps;
       base = if args.bootstrapTools or false then baseTools.bootstrap else baseTools.full;
     };
-    # [pin] sys: libraries the lock files can link (builder/sys-libs.nu). Those the set lacks
+    # [pin] sys: libraries the lock files can link (builder/sys-libs.star). Those the set lacks
     # here are left to the locked package (vendored copy or feature off)
     dependencies =
       (args.dependencies or [ ])
@@ -602,7 +580,6 @@ let
         "debug"
       ]
       ++ (if separate then [ "tree" ] else [ ]);
-      args = nuArgs ++ [ script ];
     }
   );
   testsDrv = derivation (
@@ -615,7 +592,7 @@ let
         base = baseTools.full;
       };
       package = drv.out;
-      args = nuArgs ++ [ testScript ];
+      inherit (drv) tree;
     }
   );
 in
@@ -629,7 +606,15 @@ drv
   sources = sources0;
   decl = args0.features or { };
   inherit dir features fn;
-  inherit supported unsupportedReason script;
+  inherit supported unsupportedReason;
+  # for nix/phases.nix
+  phaseCheck = {
+    package = name;
+    platform = platform.name;
+    env = attrNames (args.env or { });
+    modules = moduleFiles;
+    inherit phases;
+  };
 }
 // (if separate then { tests = testsDrv; } else { })
 // (

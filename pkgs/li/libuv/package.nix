@@ -12,10 +12,8 @@ package {
     LIBUV_BUILD_TESTS = false;
   };
   # static libuv.lib beside the DLL's uv.lib: FindLibUV picks it and nobody links its userenv/ws2_32
-  phases.after."cmake.install" = lib.on (platform.abi == "msvc") [
-    {
-      name = "shared-only";
-      run = ''rm $"($c.out)/lib/libuv.lib" $"($c.out)/lib/pkgconfig/libuv-static.pc"'';
-    }
+  remove = lib.on (platform.abi == "msvc") [
+    "lib/libuv.lib"
+    "lib/pkgconfig/libuv-static.pc"
   ];
 }

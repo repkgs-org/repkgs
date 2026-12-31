@@ -53,27 +53,18 @@ import ../../ll/llvm/subproject.nix
     phases.after.set."cmake.install" = [
       {
         name = "gfortran";
+        vars = { inherit target; };
         run = ''
-          # on windows the static runtime is .static (beside where a DLL's import library would
-          # go), flang links -lflang_rt.runtime
-          for f in (glob $"($c.out)/lib/clang/*/lib/*/libflang_rt.runtime.static.a") { cp $f ($f | str replace ".static.a" ".a") }
-          # "@/" is jig's own prefix (driver.cc), so the conf survives the move to the store
-          let rt = (files --dirs $"($c.out)/lib/clang/*/lib/*" | first | str replace $c.out "@")
-          let finclude = (files --dirs $"($c.out)/lib/clang/*/finclude/flang/*" | first | str replace $c.out "@")
-          mkdir $"($c.out)/bin" $"($c.out)/etc"
-          let fflags = [-B${toolchain}/bin ${lib.join " " target} $"-resource-dir=($c.platform.sysroot)/lib/clang" -rtlib=compiler-rt -fintrinsic-modules-path $finclude $"-L($rt)"]
-          open "${toolchain}/etc/jig.json" | reject flags cxxflags prefix-map | merge {fc: "${flang}", fflags: $fflags} | save $"($c.out)/etc/jig.json"
-          cp "${toolchain}/etc/roots" $"($c.out)/etc/"
-          cp "${toolchain}/bin/jig" $"($c.out)/bin/"
-          for n in [gfortran flang fortran] { ln -s jig $"($c.out)/bin/($n)" }
+          # pkgs/ll/llvm/flang_rt.star: the modules of a variant are beside its base
+          flang_rt.gfortran ${toolchain} ${flang} -- $target
         '';
       }
       {
         name = "hello.f90";
         run = ''
-          "program h\n use iso_fortran_env\n print *, compiler_version()\nend program\n" | save hello.f90
-          x $"($c.out)/bin/gfortran" hello.f90 -o hello
-          if not $c.platform.cross { x ./hello }
+          printf 'program h\n use iso_fortran_env\n print *, compiler_version()\nend program\n' >hello.f90
+          $out/bin/gfortran hello.f90 -o hello
+          ${if platform.cross then "" else "./hello"}
         '';
       }
     ];

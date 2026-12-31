@@ -1,5 +1,5 @@
 # std for the target triple, built by the finished rust (x.py, library only) and linked with the
-# target cc. cargo.nu overlays it on rust's sysroot when cross compiling
+# target cc. cargo.star overlays it on rust's sysroot when cross compiling
 {
   variant,
   pkgs,
@@ -12,9 +12,9 @@ variant pkgs.rust {
     buildPkgs.cpython
   ];
   phases.set = [
-    "rust.stdConfigure"
-    "rust.stdBuild"
-    "rust.stdInstall"
+    "rust.std-configure"
+    "rust.std-build"
+    "rust.std-install"
   ];
   bin.set = [ ];
   tests.set = {

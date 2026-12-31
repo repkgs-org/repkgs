@@ -5,7 +5,7 @@ package {
   uses = [ "autotools" ];
   bootstrapTools = true;
   autotools.flags = [
-    # no built-in search path: core.nu sets PKG_CONFIG_PATH from dependencies
+    # no built-in search path: core.star sets PKG_CONFIG_PATH from dependencies
     "--with-pkg-config-dir="
     "--with-personality-dir="
     "--with-system-libdir=/nonexistent"

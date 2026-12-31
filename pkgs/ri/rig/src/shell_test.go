@@ -12,10 +12,16 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"go.starlark.net/starlark"
 )
 
-// The test program is also the command `show`: it prints each of its arguments in [ ]
+// The test program is also two commands: `show` prints each of its arguments in [ ], and `rig` is rig
 func TestMain(m *testing.M) {
+	if n := filepath.Base(os.Args[0]); n == "rig" || n == "rig.exe" {
+		main()
+		return
+	}
 	if strings.HasPrefix(filepath.Base(os.Args[0]), "show") {
 		for _, a := range os.Args[1:] {
 			fmt.Printf("[%s]", a)
@@ -26,12 +32,12 @@ func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "rig-test")
 	if err == nil {
 		var self string
-		if self, err = os.Executable(); err == nil {
-			name := "show"
+		self, err = os.Executable()
+		for _, name := range []string{"show", "rig"} {
 			if runtime.GOOS == "windows" {
 				name += ".exe"
 			}
-			if err = os.Link(self, filepath.Join(dir, name)); err != nil {
+			if err == nil && os.Link(self, filepath.Join(dir, name)) != nil {
 				var b []byte
 				if b, err = os.ReadFile(self); err == nil {
 					err = os.WriteFile(filepath.Join(dir, name), b, 0o755)
@@ -58,31 +64,49 @@ func testState(dir string) *state {
 // inRig runs shell text as a phase and gives its output
 func inRig(t *testing.T, dir, text string, vars map[string]string) (string, error) {
 	t.Helper()
-	l := newLoader(testState(dir))
+	return phaseIn(t, newLoader(testState(dir)), text, vars, map[string]module{}, nil)
+}
+
+func phaseIn(t *testing.T, l *loader, text string, vars map[string]string, mods map[string]module, build starlark.Value) (string, error) {
+	t.Helper()
 	th := l.thread()
 	c := ctxOf(th)
-	sh := &shell{t: th, name: "t", st: c.st, vars: map[string]string{}, io: c.io, mods: map[string]module{}}
+	c.build = build
+	sh := &shell{t: th, name: "t", st: c.st, vars: map[string]value{}, io: c.io, mods: mods}
 	for k, v := range vars {
-		sh.vars[k] = v
+		sh.vars[k] = value{s: v}
 	}
 	null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer null.Close()
-	sh.io.in, sh.io.err = &input{f: null}, null
-	return readAll(func(w *os.File) error {
-		sh.io.out = w
-		_, err := sh.run(text)
+	sh.io.in = &input{f: null}
+	var out string
+	msgs, err := readAll(func(e *os.File) (err error) {
+		sh.io.err = e
+		out, err = readAll(func(w *os.File) error {
+			sh.io.out = w
+			_, err := sh.run(text)
+			return err
+		})
 		return err
 	})
+	if err != nil && msgs != "" && testing.Verbose() {
+		t.Logf("%s%v", msgs, err)
+	}
+	return out, err
 }
 
 func needDash(t *testing.T) string {
 	t.Helper()
+	// for a system whose dash or coreutils are not the ones that rig follows
+	if os.Getenv("RIG_NO_DASH") != "" {
+		t.Skip("RIG_NO_DASH")
+	}
 	p, err := exec.LookPath("dash")
 	if err != nil {
-		if os.Getenv("RIG_NO_DASH") == "" && runtime.GOOS == "linux" {
+		if runtime.GOOS == "linux" {
 			t.Fatal("no dash on PATH (RIG_NO_DASH=1 skips the comparison)")
 		}
 		t.Skip("no dash")
@@ -124,7 +148,7 @@ func tree(t *testing.T, dir string) string {
 			fmt.Fprintf(&b, " -> %s", strings.ReplaceAll(to, dir, "TOP"))
 		} else if fi.Mode().IsRegular() {
 			c, _ := os.ReadFile(p)
-			_, more := inodeOf(fi)
+			_, more := inodeOf(p, fi)
 			fmt.Fprintf(&b, " more names: %v %q", more, strings.ReplaceAll(string(c), dir, "TOP"))
 			if fi.ModTime().Year() < 2010 {
 				fmt.Fprintf(&b, " %d", fi.ModTime().Unix())
@@ -187,10 +211,13 @@ func firstDiff(a, b string) string {
 	return "dash has more"
 }
 
-// a script with quotes does the same in rig and in dash
+// what rig and dash both have does the same: a list, ( ) and `replace` are only in rig
 func TestSameAsDash(t *testing.T) {
 	for name, text := range scripts(t, "same") {
-		t.Run(name, func(t *testing.T) { compare(t, text, text, nil, nil) })
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			compare(t, text, text, nil, nil)
+		})
 	}
 }
 
@@ -216,21 +243,17 @@ func TestRefuse(t *testing.T) {
 
 // a variable without quotes in rig is the same as one with quotes in dash
 func TestUnquoted(t *testing.T) {
-	expansion := regexp.MustCompile(`"[^"]*"|\$\(printf %s "\$v"\)|\$\{[a-z]+[:#%-]+[^}]*\}|\$[a-z@]+`)
-	inside := regexp.MustCompile(`([#%])(\$v)`)
+	expansion := regexp.MustCompile(`"[^"]*"|\$\(printf %s "\$v"\)|\$[a-z]+`)
 	for name, text := range scripts(t, "unquoted") {
-		doc := strings.Index(text, "cat <<E")
-		if doc < 0 {
-			doc = len(text)
-		}
-		quoted := expansion.ReplaceAllStringFunc(text[:doc], func(s string) string {
+		quoted := expansion.ReplaceAllStringFunc(text, func(s string) string {
 			if s[0] == '"' {
 				return s
 			}
-			return `"` + inside.ReplaceAllString(s, `$1"$2"`) + `"`
-		}) + text[doc:]
+			return `"` + s + `"`
+		})
 		for _, v := range []string{"", "a", "a b", " a ", "a\nb", "*", "?", "[a]", "'", `"`, "$v", "$(false)", `\`, `\*`, "`", "~", "#", ";", "&", "{a,b}", "é"} {
 			t.Run(fmt.Sprintf("%s/%q", name, v), func(t *testing.T) {
+				t.Parallel()
 				vars := map[string]string{"v": v}
 				compare(t, text, quoted, vars, vars)
 			})
@@ -319,7 +342,7 @@ func TestRandom(t *testing.T) {
 	good, device := 0, otherDevice(t) != ""
 	for seed := first; seed < first+n; seed++ {
 		g := &gen{Rand: rand.New(rand.NewSource(int64(seed)))}
-		text, v1, v2 := g.list(3), map[string]string(nil), map[string]string(nil)
+		text, v1, v2 := "x=ab; y=; i=0\n"+g.list(3), map[string]string(nil), map[string]string(nil)
 		s1, s2 := "", ""
 		switch seed % 4 {
 		case 1:
@@ -328,14 +351,16 @@ func TestRandom(t *testing.T) {
 				v1, v2 = map[string]string{"S": s1}, map[string]string{"S": s2}
 			}
 			text = g.links()
-		case 2:
-			text = g.join(text)
+		}
+		mine := text
+		if seed%4 == 2 {
+			mine = unquote(text) // so the check of needless quotes is right about them
 		}
 		d1, d2 := t.TempDir(), t.TempDir()
-		o1, e1 := inRig(t, d1, text, v1)
+		o1, e1 := inRig(t, d1, mine, v1)
 		if e1 != nil {
-			if seed%4 != 2 && strings.Contains(e1.Error(), "is not in") {
-				t.Fatalf("seed %d: %v\n%s", seed, e1, text)
+			if strings.Contains(e1.Error(), "is not in") {
+				t.Fatalf("seed %d: %v\n%s", seed, e1, mine)
 			}
 			continue
 		}
@@ -367,13 +392,21 @@ type gen struct {
 
 func (g *gen) pick(s ...string) string { return s[g.Intn(len(s))] }
 
-// join puts a \ and a line end at random places
-func (g *gen) join(s string) string {
-	for range 1 + g.Intn(2) {
-		i := g.Intn(len(s) + 1)
-		s = s[:i] + g.pick("\\\n", "\\\n\\\n", "\\\n ", " \\\n") + s[i:]
+// unquote takes the needless quotes away, one after the other: in "$x""y" one pair must stay
+func unquote(s string) string {
+	for i := 0; ; {
+		p := &parser{s: s}
+		l, err := p.parse()
+		if err != nil || i >= len(p.quotes) {
+			return s
+		}
+		q := p.quotes[i]
+		if t := withoutQuotes(s, q, dump(l)); t != "" {
+			s = t
+		} else {
+			i++
+		}
 	}
-	return s
 }
 
 // links are commands on a small tree where names lead to other names
@@ -495,14 +528,14 @@ func (g *gen) command(d int) string {
 			"echo "+g.word(d)+" > f", "echo "+g.word(d)+" > f", "test -f f")
 	}
 	return g.pick("true", "false", "x=$(false && true)$(echo a)", "export x=$(true; echo c)", "test -n \"$(false && true; echo a)\"",
-		"command false", "command -v true", "echo \"${x%?}\"", "echo \"${x#[!a]}\"",
+		"command false", "command -v true", "dirname \"/$x/b\"", "basename \"$x/a$y\" a",
 		"case \"$x\" in ?) echo one;; [éü]*) echo two;; *) echo more;; esac",
-		"echo "+g.word(d), "echo "+g.word(d)+" "+g.word(d), "x="+g.word(d), "[ "+g.word(d)+" = "+g.word(d)+" ]", "printf '%s,' "+g.word(d), "cd /", "echo \"$PWD\" >/dev/null", "x=1 sh -c 'echo \"$x\"'", "set -- "+g.word(d)+" b", "echo \"$@\"", "sh -c 'exit 3'")
+		"echo "+g.word(d), "echo "+g.word(d)+" "+g.word(d), "x="+g.word(d), "[ "+g.word(d)+" = "+g.word(d)+" ]", "printf '%s,' "+g.word(d), "cd /", "echo \"$PWD\" >/dev/null", "x=1 sh -c 'echo \"$x\"'", "sh -c 'exit 3'")
 }
 
 func (g *gen) word(d int) string {
 	if d > 0 && g.Intn(5) == 0 {
 		return `"$(` + g.list(d-1) + `)"`
 	}
-	return g.pick("a", "b", "'a b'", "é", "aü", `"${x:-}"`, `"${y:-a}"`, `""`, `a"${x:-b}"`, `"${x:-ab}"`, `"${i:-0}"`)
+	return g.pick("a", "b", "'a b'", "é", "aü", `"$x"`, `"$y"`, `""`, `a"$x"`, `"$x"b`, `"$i.c"`, `"*"`, `'$x'"$i"`, `"a"'b'`)
 }

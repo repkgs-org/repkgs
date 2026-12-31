@@ -26,10 +26,27 @@ func (s *state) clone() *state { return &state{s.cwd, maps.Clone(s.env)} }
 
 // abs does not clean the path: `a/..` is not `.` when a is a link, and `a/` says that a is a directory
 func (s *state) abs(p string) string {
+	if p == "/dev/null" {
+		return os.DevNull // Windows has another name for it
+	}
 	if filepath.IsAbs(p) {
 		return p
 	}
 	return strings.TrimSuffix(s.cwd, "/") + "/" + p
+}
+
+func (s *state) realpath(p string) (string, error) {
+	r, err := filepath.EvalSymlinks(s.abs(p))
+	return filepath.ToSlash(r), err
+}
+
+func (s *state) tempDir() (string, error) {
+	dir := s.env["TMPDIR"]
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	p, err := os.MkdirTemp(s.abs(dir), "rig-")
+	return filepath.ToSlash(p), err
 }
 
 // chdir is `cd`: as in a shell, `..` takes the last name away, also when that is a link
@@ -147,9 +164,10 @@ type context struct {
 	io     stdio
 	ld     *loader
 	build  starlark.Value       // what a function gets for its first parameter `c`
-	caller *starlark.Function   // the function that called par, for the modules of sh
+	caller *starlark.Function   // the function that called par, for beside() and load_module()
 	par    bool                 // this thread is a copy: changes of the build would be lost
 	above  []*starlark.Function // the functions that wait for this thread
+	byLoad bool                 // the top level of a loaded file runs
 }
 
 func newThread(c context) *starlark.Thread {
@@ -163,6 +181,15 @@ func newThread(c context) *starlark.Thread {
 
 func ctxOf(t *starlark.Thread) *context { return t.Local("rig").(*context) }
 func stateOf(t *starlark.Thread) *state { return ctxOf(t).st }
+
+// changing is stateOf for cd, setenv, unsetenv and sh_phase. A load runs once, and where that is depends on the
+// other files: so it must not change what the build sees
+func changing(t *starlark.Thread) (*state, error) {
+	if ctxOf(t).byLoad {
+		return nil, errors.New("not at the top level of a file that another one loads: put it in a function")
+	}
+	return stateOf(t), nil
+}
 
 // fork is the context of a thread that runs beside t
 func fork(t *starlark.Thread) context {

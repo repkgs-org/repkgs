@@ -39,13 +39,19 @@ let
     "merge"
     "remove"
   ];
-  isVerbNode = node: isAttrs node && node != { } && all (k: elem k verbs) (attrNames node);
+  # openssl.remove.append = [ … ] edits the field `remove` of the package, so that node has no verbs itself
+  isVerbNode =
+    node:
+    isAttrs node
+    && node != { }
+    && all (k: elem k verbs) (attrNames node)
+    && !isVerbNode (node.remove or null);
 
   mergeTrees =
     trees:
     zipAttrsWith (
       name: vals:
-      # a field that happens to be called like a verb (phases.remove) holds verb nodes itself
+      # a field that happens to be called like a verb (remove, phases.remove) holds verb nodes itself
       if elem name verbs && all isVerbNode vals then
         mergeTrees vals
       else if name == "set" || name == "edit" then
@@ -149,7 +155,7 @@ let
     else if tree ? edit then
       throw "overrides: ${ctx.pkg}.${concatStringsSep "." path}.edit: edit goes on the package, not a field"
     # a verb name whose value is not itself a node was meant as a verb (a field called `remove`
-    # is still reachable: phases.remove.set = [ … ])
+    # is still reachable: remove.append = [ … ])
     else if any (k: elem k verbs && !isVerbNode tree.${k}) (attrNames tree) then
       throw "overrides: ${ctx.pkg}.${concatStringsSep "." path}: mixes verbs (${
         toString (filter (k: elem k verbs && !isVerbNode tree.${k}) (attrNames tree))

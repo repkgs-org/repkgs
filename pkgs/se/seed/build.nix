@@ -1,7 +1,7 @@
 # The seed: every build-machine binary needed before the set can build its own userland, static
 # musl, built once with nixpkgs (later: by the package set itself). `system` is where the seed
 # runs, `buildSystem` where it is built: static musl is a cross build to nixpkgs either way.
-#   ./upload.nu builds -A nar per system, uploads to the GitHub release and rewrites ./sources.toml
+#   ./upload.star builds -A nar per system, uploads to the GitHub release and rewrites ./sources.toml
 {
   nixpkgs ? import ../../../nix/nixpkgs.nix,
   system ? builtins.currentSystem,
@@ -19,18 +19,13 @@ let
   };
   pkgs = ps.buildPackages;
   # host compiler from nixpkgs, sources from our own pins so the seed and pkgs/ll/llvm agree,
-  # unpacked by nixpkgs' nu and bsdtar (a new architecture has no previous seed)
-  unpacker = pkgs.symlinkJoin {
-    name = "unpacker";
-    paths = [
-      pkgs.nushell
-      pkgs.libarchive
-    ];
-  };
+  # unpacked by a rig that nixpkgs' Go builds and nixpkgs' bsdtar (a new architecture has no previous seed)
+  rig = import ../../../nix/rig.nix { inherit pkgs; };
   source =
     name:
     (import ../../../nix/sources.nix {
-      inherit unpacker;
+      unpacker = pkgs.libarchive;
+      inherit rig;
       system = buildSystem;
     } (../.. + "/${builtins.substring 0 2 name}/${name}/sources.toml"));
   llvmSource = source "llvm";
@@ -102,9 +97,8 @@ let
     dontFixup = true;
   };
 
-  nu = ps.nushell.override { additionalFeatures = _p: [ ]; };
   bsdtar = ps.libarchive;
-  # nu has no ln/chmod/readlink and configure scripts need expr/tr/sed/... before anything is built
+  # recipes and configure scripts need ln, chmod, expr, tr … before anything is built
   toybox = ps.toybox.overrideAttrs (_o: {
     configurePhase = "cp ${../../to/toybox/toybox.config} .config; chmod +w .config; make oldconfig </dev/null >/dev/null";
   });
@@ -164,14 +158,14 @@ let
       find $out -name __pycache__ -prune -exec rm -rf {} +
       ${pkgs.lib.optionalString (
         !cross
-      ) ''$out/bin/python3 -c "import sys, os, re, json, subprocess, argparse"''}
+      ) ''$out/bin/python3 -B -c "import sys, os, re, json, subprocess, argparse"''}
     '';
     dontFixup = true;
   };
 
-  seed = pkgs.runCommand "seed-4-${system}" { } ''
+  seed = pkgs.runCommand "seed-5-${system}" { } ''
     mkdir -p $out/bin $out/lib $out/share
-    cp ${nu}/bin/nu ${bsdtar}/bin/bsdtar ${toybox}/bin/toybox ${dash}/bin/dash $out/bin/
+    cp ${bsdtar}/bin/bsdtar ${toybox}/bin/toybox ${dash}/bin/dash $out/bin/
     ln -s dash $out/bin/sh
     ${pkgs.lib.concatStringsSep "\n" (
       pkgs.lib.mapAttrsToList (n: p: "cp ${p}/bin/${n} $out/bin/") tools
@@ -193,7 +187,7 @@ let
     cp -a ${llvm}/bin/. $out/bin/
     cp -a ${llvm}/lib/clang $out/lib/
     chmod -R u+w $out
-    ${pkgs.llvmPackages.llvm}/bin/llvm-strip $out/bin/nu $out/bin/bsdtar $out/bin/toybox $out/bin/dash $out/bin/python3 ${
+    ${pkgs.llvmPackages.llvm}/bin/llvm-strip $out/bin/bsdtar $out/bin/toybox $out/bin/dash $out/bin/python3 ${
       toString (map (n: "$out/bin/${n}") (builtins.attrNames tools))
     }
     ${pkgs.nukeReferences}/bin/nuke-refs $out/bin/*
@@ -209,7 +203,6 @@ in
 {
   inherit
     llvm
-    nu
     bsdtar
     toybox
     dash

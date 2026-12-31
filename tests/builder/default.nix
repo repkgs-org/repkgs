@@ -1,7 +1,7 @@
-# Builder behaviour: every directory here is a test. Its test.nu runs under the seed's nu with
-# builder/ and lib/ on the include path and $env.fixtures set to the directory. One with a
-# package.nix is first built as out-of-tree package test-<name> ($env.pkg, $env.debug), so each test
-# needs only its own toolchain. `nix-build tests/builder -A <name>`, `repkgs test` for all.
+# Builder behaviour: every directory here is a test. Its test.star runs under rig with builder/
+# and lib/ on --path and $fixtures set to the directory. One with a package.nix is first built as
+# out-of-tree package test-<name> ($pkg, $debug), so each test needs only its own toolchain.
+# `nix-build tests/builder -A <name>`, `repkgs test` for all.
 {
   system ? builtins.currentSystem,
   platform ? system,
@@ -43,14 +43,16 @@ mapAttrs (
       __contentAddressed = true;
       outputHashMode = "recursive";
       outputHashAlgo = "sha256";
+      inherit seed;
       PATH = "${seed}/bin";
       fixtures = dir;
-      builder = "${seed}/bin/nu";
-      # nu separates include dirs with \x1e
+      builder = "${set.rig}/bin/rig";
       args = [
-        "--no-config-file"
-        "--include-path=${../../builder}${builtins.fromJSON "\"\\u001e\""}${./lib}"
-        "${dir}/test.nu"
+        "--path"
+        "${../../builder}"
+        "--path"
+        "${./lib}"
+        "${dir}/test.star"
       ];
     }
     // (

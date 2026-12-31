@@ -2,14 +2,18 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -17,11 +21,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
-	"github.com/BurntSushi/toml"
 	sjson "go.starlark.net/lib/json"
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
+	"go.yaml.in/yaml/v3"
 )
 
 func fromJSON(s string) (starlark.Value, error) {
@@ -35,9 +40,18 @@ func toJSON(b *bytes.Buffer, v starlark.Value) error {
 		b.WriteString("null")
 	case starlark.Bool:
 		fmt.Fprint(b, bool(v))
-	case starlark.Int, starlark.Float:
+	case starlark.Int:
+		b.WriteString(v.String())
+	case starlark.Float:
+		if f := float64(v); math.IsNaN(f) || math.IsInf(f, 0) {
+			return fmt.Errorf("json: JSON has no %s", v)
+		}
 		b.WriteString(v.String())
 	case starlark.String:
+		// the encoder puts U+FFFD in place of other bytes, without an error
+		if !utf8.ValidString(string(v)) {
+			return fmt.Errorf("json: the string %s is no UTF-8", v)
+		}
 		enc := json.NewEncoder(b)
 		enc.SetEscapeHTML(false)
 		if err := enc.Encode(string(v)); err != nil {
@@ -83,10 +97,16 @@ func toJSON(b *bytes.Buffer, v starlark.Value) error {
 // fromGo converts what the TOML decoder returns; keys sorted, Go maps have no order
 func fromGo(v any) (starlark.Value, error) {
 	switch v := v.(type) {
+	case nil:
+		return none, nil
 	case string:
 		return starlark.String(v), nil
 	case bool:
 		return starlark.Bool(v), nil
+	case int:
+		return starlark.MakeInt(v), nil
+	case uint64:
+		return starlark.MakeUint64(v), nil
 	case int64:
 		return starlark.MakeInt64(v), nil
 	case float64:
@@ -109,6 +129,8 @@ func fromGo(v any) (starlark.Value, error) {
 			d.SetKey(starlark.String(k), e)
 		}
 		return d, nil
+	case map[any]any:
+		return nil, errors.New("yaml: a key is no string")
 	case []map[string]any:
 		l := make([]any, len(v))
 		for i := range v {
@@ -125,7 +147,7 @@ func fromGo(v any) (starlark.Value, error) {
 		}
 		return starlark.NewList(out), nil
 	}
-	return nil, fmt.Errorf("toml: %T", v)
+	return nil, fmt.Errorf("no value for a %T", v)
 }
 
 type builtin = func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error)
@@ -167,7 +189,7 @@ func bGlob(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw []st
 	}
 	st := stateOf(t)
 	// ** is any depth: walk from the fixed prefix, match the rest as a regexp
-	abs := st.abs(pattern)
+	abs := path.Clean(filepath.ToSlash(st.abs(pattern)))
 	root := abs
 	if i := strings.IndexAny(abs, "*?["); i >= 0 {
 		root = filepath.Dir(abs[:i] + "x")
@@ -178,6 +200,9 @@ func bGlob(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw []st
 	if err != nil {
 		return nil, err
 	}
+	// without ** nothing deeper than the pattern can match
+	depth := strings.Count(abs, "/")
+	deep := strings.Contains(abs, "**")
 	var hits []string
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -186,8 +211,11 @@ func bGlob(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw []st
 			}
 			return err
 		}
-		if d.IsDir() == dirs && r.MatchString(p) {
-			hits = append(hits, p)
+		if s := filepath.ToSlash(p); d.IsDir() == dirs && r.MatchString(s) {
+			hits = append(hits, s)
+		}
+		if d.IsDir() && !deep && strings.Count(filepath.ToSlash(p), "/") >= depth {
+			return fs.SkipDir
 		}
 		return nil
 	})
@@ -199,6 +227,7 @@ func bGlob(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw []st
 	for i, h := range hits {
 		if !filepath.IsAbs(pattern) {
 			h, _ = filepath.Rel(st.cwd, h)
+			h = filepath.ToSlash(h)
 		}
 		out[i] = starlark.String(h)
 	}
@@ -317,6 +346,74 @@ func bAttempt(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw [
 	}), nil
 }
 
+// asFunctions: the commands of shell text that are functions too. For echo, cat, printf and pwd Starlark
+// has print, read, % and getenv
+var asFunctions = []string{"cp", "mv", "rm", "ln", "chmod", "touch", "replace", "test", "dirname", "basename", "readlink", "mktemp"}
+
+// bCommand: cp("-r", a, b) is `cp -r $a $b`. markOptions marks an option that stands as text in the
+// call. All else is a name, so a file -rf in a list does no harm
+func bCommand(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
+	name := b.Name()
+	if len(kw) > 0 {
+		return nil, fmt.Errorf("%s: no argument has a name", name)
+	}
+	var words []val
+	option := func(v starlark.Value) bool {
+		s, _ := starlark.AsString(v)
+		s, ok := strings.CutPrefix(s, optionMark)
+		if ok {
+			words = append(words, val{s: s, lit: true})
+		}
+		return ok
+	}
+	for i, a := range args {
+		if option(a) {
+			continue
+		}
+		if l, ok := a.(*starlark.List); ok {
+			for n := range l.Len() {
+				if s, err := scalar(l.Index(n)); err == nil {
+					words = append(words, val{s: s, name: true})
+				} else if !option(l.Index(n)) {
+					return nil, fmt.Errorf("%s: argument %d, item %d, is %w", name, i+1, n, err)
+				}
+			}
+			continue
+		}
+		if _, ok := a.(starlark.Int); ok && name == "chmod" {
+			return nil, errors.New("chmod: a mode is text, as in \"644\": an int is written with the digits of ten")
+		}
+		v, err := valueOf(fmt.Sprintf("argument %d", i+1), a)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %s", name, strings.TrimPrefix(err.Error(), "$"))
+		}
+		if !v.isList {
+			words = append(words, val{s: v.s, name: true})
+		}
+		for _, w := range v.items {
+			words = append(words, val{s: w.s, name: true})
+		}
+	}
+	c := ctxOf(t)
+	var code int
+	out, err := readAll(func(w *os.File) (err error) {
+		io := c.io
+		io.out = w
+		code, err = commands[name](&shell{t: t, st: c.st, io: io}, words)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	switch name {
+	case "test":
+		return starlark.Bool(code == 0), nil
+	case "dirname", "basename", "readlink", "mktemp":
+		return starlark.String(strings.TrimSuffix(out, "\n")), nil
+	}
+	return none, nil
+}
+
 func universe() starlark.StringDict {
 	u := starlark.StringDict{"struct": starlark.NewBuiltin("struct", starlarkstruct.Make)}
 	def := func(name string, f builtin) { u[name] = starlark.NewBuiltin(name, f) }
@@ -342,8 +439,22 @@ func universe() starlark.StringDict {
 	def("par", bPar)
 	def("attempt", bAttempt)
 	def("closure", bClosure)
+	def("when", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
+		if len(args) < 2 || len(kw) > 0 {
+			return nil, errors.New("when: want a condition and one item or more")
+		}
+		if !args[0].Truth() {
+			return starlark.NewList(nil), nil
+		}
+		return starlark.NewList(slices.Clone(args[1:])), nil
+	})
+	addBuild(def)
 	def("cd", one("cd", func(t *starlark.Thread, p string) (starlark.Value, error) {
-		return none, stateOf(t).chdir(p)
+		st, err := changing(t)
+		if err != nil {
+			return nil, fmt.Errorf("cd: %w", err)
+		}
+		return none, st.chdir(p)
 	}))
 	def("getenv", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
 		var name string
@@ -366,11 +477,15 @@ func universe() starlark.StringDict {
 		if len(args) > 0 {
 			return nil, errors.New("setenv: write setenv(NAME = value)")
 		}
+		st, err := changing(t)
+		if err != nil {
+			return nil, fmt.Errorf("setenv: %w", err)
+		}
 		for _, k := range kw {
 			name := string(k[0].(starlark.String))
 			s, err := scalar(k[1])
 			if err == nil {
-				err = stateOf(t).set(name, s)
+				err = st.set(name, s)
 			}
 			if err != nil {
 				return nil, fmt.Errorf("setenv: %s: %w", name, err)
@@ -382,12 +497,16 @@ func universe() starlark.StringDict {
 		if len(kw) > 0 || len(args) == 0 {
 			return nil, errors.New("unsetenv: want names")
 		}
+		st, err := changing(t)
+		if err != nil {
+			return nil, fmt.Errorf("unsetenv: %w", err)
+		}
 		for _, a := range args {
 			n, ok := starlark.AsString(a)
 			if !ok || n == "PWD" {
 				return nil, fmt.Errorf("unsetenv: %s cannot be removed", a)
 			}
-			delete(stateOf(t).env, n)
+			delete(st.env, n)
 		}
 		return none, nil
 	})
@@ -398,16 +517,59 @@ func universe() starlark.StringDict {
 		}
 		return starlark.String(p), nil
 	}))
-	def("read", one("read", func(t *starlark.Thread, p string) (starlark.Value, error) {
-		b, err := os.ReadFile(stateOf(t).abs(p))
-		return starlark.String(b), err
+	// beside(name): the path of what is beside the file that calls it, for data that comes with a module
+	def("beside", one("beside", func(t *starlark.Thread, n string) (starlark.Value, error) {
+		f := callerOf(t)
+		if f == nil || !filepath.IsAbs(f.Position().Filename()) {
+			return nil, errors.New("beside: this text is in no file")
+		}
+		if filepath.IsAbs(n) {
+			return nil, fmt.Errorf("beside: %s is not relative", n)
+		}
+		p := filepath.Join(filepath.Dir(f.Position().Filename()), n)
+		if _, err := os.Stat(p); err != nil {
+			return nil, fmt.Errorf("beside: %w", err)
+		}
+		return starlark.String(filepath.ToSlash(p)), nil
 	}))
+	def("rig_exe", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
+		if err := starlark.UnpackArgs("rig_exe", args, kw); err != nil {
+			return nil, err
+		}
+		p, err := os.Executable()
+		return starlark.String(filepath.ToSlash(p)), err
+	})
+	def("read", func(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
+		var p string
+		size := -1
+		if err := starlark.UnpackArgs("read", args, kw, "path", &p, "size?", &size); err != nil {
+			return nil, err
+		}
+		if size < 0 {
+			b, err := os.ReadFile(stateOf(t).abs(p))
+			return starlark.String(b), err
+		}
+		f, err := os.Open(stateOf(t).abs(p))
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		b, err := io.ReadAll(io.LimitReader(f, int64(size)))
+		return starlark.String(b), err
+	})
 	def("write", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
 		var path, text string
 		if err := starlark.UnpackArgs("write", args, kw, "path", &path, "text", &text); err != nil {
 			return nil, err
 		}
 		return none, os.WriteFile(stateOf(t).abs(path), []byte(text), 0o644)
+	})
+	def("download", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
+		var url, to string
+		if err := starlark.UnpackArgs("download", args, kw, "url", &url, "to", &to); err != nil {
+			return nil, err
+		}
+		return none, download(url, stateOf(t).abs(to))
 	})
 	def("exists", one("exists", func(t *starlark.Thread, p string) (starlark.Value, error) {
 		_, err := os.Stat(stateOf(t).abs(p))
@@ -416,17 +578,25 @@ func universe() starlark.StringDict {
 	def("mkdir", one("mkdir", func(t *starlark.Thread, p string) (starlark.Value, error) {
 		return none, os.MkdirAll(stateOf(t).abs(p), 0o755)
 	}))
+	for _, name := range asFunctions {
+		def(name, bCommand)
+	}
 	def("log", one("log", func(t *starlark.Thread, s string) (starlark.Value, error) {
 		fmt.Fprintln(ctxOf(t).io.err, s)
 		return none, nil
 	}))
 	def("from_json", one("from_json", func(t *starlark.Thread, s string) (starlark.Value, error) { return fromJSON(s) }))
-	def("from_toml", one("from_toml", func(t *starlark.Thread, s string) (starlark.Value, error) {
-		var m map[string]any
-		if _, err := toml.Decode(s, &m); err != nil {
+	def("from_toml", one("from_toml", func(t *starlark.Thread, s string) (starlark.Value, error) { return fromTOML(s) }))
+	def("from_yaml", one("from_yaml", func(t *starlark.Thread, s string) (starlark.Value, error) {
+		var v any
+		dec := yaml.NewDecoder(strings.NewReader(s))
+		if err := dec.Decode(&v); err != nil && err != io.EOF {
 			return nil, err
 		}
-		return fromGo(m)
+		if err := dec.Decode(new(any)); err != io.EOF {
+			return nil, cmp.Or(err, errors.New("yaml: more than one document"))
+		}
+		return fromGo(v)
 	}))
 	def("to_json", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
 		var v starlark.Value
@@ -452,7 +622,8 @@ func universe() starlark.StringDict {
 		b, err := base64.StdEncoding.DecodeString(s)
 		return starlark.String(hex.EncodeToString(b)), err
 	}))
-	// re_sub(pattern, repl, text), re_find(pattern, text) -> groups of the first match or None
+	// re_sub(pattern, repl, text), re_find(pattern, text) -> groups of the first match or None,
+	// re_find_all(pattern, text) -> those of each match
 	def("re_sub", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
 		var p, repl, s string
 		if err := starlark.UnpackArgs("re_sub", args, kw, "pattern", &p, "repl", &repl, "text", &s); err != nil {
@@ -464,6 +635,13 @@ func universe() starlark.StringDict {
 		}
 		return starlark.String(r.ReplaceAllString(s, repl)), nil
 	})
+	groups := func(m []string) starlark.Tuple {
+		out := make(starlark.Tuple, len(m))
+		for i := range m {
+			out[i] = starlark.String(m[i])
+		}
+		return out
+	}
 	def("re_find", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
 		var p, s string
 		if err := starlark.UnpackArgs("re_find", args, kw, "pattern", &p, "text", &s); err != nil {
@@ -473,15 +651,26 @@ func universe() starlark.StringDict {
 		if err != nil {
 			return nil, err
 		}
-		m := r.FindStringSubmatch(s)
-		if m == nil {
-			return none, nil
+		if m := r.FindStringSubmatch(s); m != nil {
+			return groups(m), nil
 		}
-		out := make(starlark.Tuple, len(m))
-		for i := range m {
-			out[i] = starlark.String(m[i])
-		}
-		return out, nil
+		return none, nil
 	})
+	def("re_find_all", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
+		var p, s string
+		if err := starlark.UnpackArgs("re_find_all", args, kw, "pattern", &p, "text", &s); err != nil {
+			return nil, err
+		}
+		r, err := compile(p)
+		if err != nil {
+			return nil, err
+		}
+		var out []starlark.Value
+		for _, m := range r.FindAllStringSubmatch(s, -1) {
+			out = append(out, groups(m))
+		}
+		return starlark.NewList(out), nil
+	})
+	def("cli", bCLI)
 	return u
 }

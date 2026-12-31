@@ -1,5 +1,5 @@
 # Upstream's GHC bindist under our dynamic linker: the compiler that builds Haskell packages until
-# ghc is built from source (it needs a GHC). Build tool only, taken from buildPkgs by cabal.nu.
+# ghc is built from source (it needs a GHC). Build tool only, taken from buildPkgs by cabal.star.
 # riscv64: upstream has no bindist, Debian's .deb (LLVM backend, links libnuma)
 {
   package,
@@ -32,16 +32,14 @@ package (
         run =
           if deb then
             ''
-              use ghc-bindist.nu
-              ghc-bindist install-deb
+              ghc_bindist.install_deb
             ''
           else
             ''
               # configure runs bin/ghc-toolchain-bin and `make install` the installed ghc-pkg: the
               # bindist must already run here, finish's implant over $out then only adjusts paths
-              implant $c $c.src
-              use ghc-bindist.nu
-              ghc-bindist install
+              implant.implant $src
+              ghc_bindist.install
             '';
       }
     ];

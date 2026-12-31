@@ -21,13 +21,13 @@ package {
     {
       name = "latin1-locale";
       run = ''
-        let sr = "${toolchain.sysroot}"
+        sr=${toolchain.sysroot}
         mkdir locale
-        # glibc's own tools keep the build-time interpreter path (pkgs/gl/glibc/bootstrap.nu runs them the same way)
-        with-env { I18NPATH: $"($sr)/share/i18n" } {
-          x $"($sr)/lib/${platform.interp}" --library-path $"($sr)/lib" $"($sr)/bin/localedef" --no-archive -i en_US -f ISO-8859-1 ./locale/en_US.ISO-8859-1
-        }
-        $env.LOCPATH = $"($env.PWD)/locale"
+        # glibc's own tools keep the build-time interpreter path (pkgs/gl/glibc/bootstrap.star runs them the same way)
+        I18NPATH=$sr/share/i18n $sr/lib/${platform.interp} --library-path $sr/lib $sr/bin/localedef (
+          --no-archive -i en_US -f ISO-8859-1 ./locale/en_US.ISO-8859-1
+        )
+        export LOCPATH=$PWD/locale
       '';
     }
   ];
@@ -37,13 +37,13 @@ package {
     {
       name = "system-regex";
       run = ''
-        "#include <tre/regex.h>\n" | save $"($c.out)/include/regex.h"
-        x cc -O2 $"-I($c.out)/include" -c ${./systre.c} -o systre.o
+        printf '#include <tre/regex.h>\n' >$out/include/regex.h
+        cc -O2 -I$out/include -c ${./systre.c} -o systre.o
         # -lregex / -lgnurx: the four POSIX symbols plus all of libtre in one archive
-        for n in [regex gnurx] {
-          cp $"($c.out)/lib/libtre.a" $"($c.out)/lib/lib($n).a"
-          x llvm-ar q $"($c.out)/lib/lib($n).a" systre.o
-        }
+        for n in regex gnurx; do
+          cp $out/lib/libtre.a $out/lib/lib$n.a
+          llvm-ar q $out/lib/lib$n.a systre.o
+        done
       '';
     }
   ];

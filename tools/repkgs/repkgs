@@ -1,175 +1,230 @@
-#!/usr/bin/env nu
+#!/usr/bin/env -S rig tool
 # One entry point for working on the set. Every subcommand is a thin wrapper that ends in
 # nix-build, nix, uptrack, jigd or treefmt: `repkgs <cmd> --help` shows what it runs.
-use nix.nu *
-use dev.nu *
+load("./dev.star", "dev")
+load("./nix.star", "ROOT", "XP", "cache_args", "drv", "eval_nix", "is_socket", "jigd_dir", "jigd_socket", "pkg_expr", "platform_arg", "set_query", "status")
 
-def main []: nothing -> nothing { help main }
+# columns with two spaces between them
+def _table(header, rows):
+    all = [header] + rows
+    width = [max([len(r[i]) for r in all]) for i in range(len(header))]
+    for r in all:
+        print("  ".join([c + " " * (width[i] - len(c)) for i, c in enumerate(r)]).rstrip())
 
-# build packages through the compile cache
-def "main build" [
-  --for: string # platform, e.g. aarch64-linux, x86_64-windows-gnu
-  ...attrs: string # package attributes (jq, jq.tests)
-]: nothing -> nothing {
-  if ($attrs | is-empty) { fail "repkgs build <attr>…, or nix-build nix/checks.nix for the whole set" }
-  ^nix-build (root) ...$XP --no-out-link --log-format bar-with-logs ...(cache-args) ...(platform-arg $for) ...($attrs | each {|a| [-A $a] } | flatten)
-}
+def _nix_build(path, attrs, for_):
+    argv = [path] + XP + ["--no-out-link", "--log-format", "bar-with-logs"] + cache_args() + platform_arg(for_)
+    for a in attrs:
+        argv += ["-A", a]
+    return status(lambda: sh("nix-build $argv"))
 
-# build <pkg>.tests (tests.separate packages), or the package itself when it tests in-build.
-# No attrs: the builder's own tests (tests/builder), run those after editing builder/
-def "main test" [
-  --for: string # platform
-  ...attrs: string
-]: nothing -> nothing {
-  if ($attrs | is-empty) {
-    ^nix-build $"(root)/tests/builder" ...$XP --no-out-link --log-format bar-with-logs ...(cache-args) ...(platform-arg $for)
-    return
-  }
-  let targets = ($attrs | each {|a| if (eval $"(pkg-expr $a $for) ? tests") { $"($a).tests" } else { $a } })
-  main build --for=$for ...$targets
-}
+def build(*attrs, for_ = None):
+    """build packages through the compile cache
 
-# the build log of a package's derivation
-def "main log" [
-  --for: string # platform
-  attr: string
-]: nothing -> nothing {
-  let d = (drv $attr $for)
-  let r = (^nix ...$XP log $d | complete)
-  if $r.exit_code != 0 { fail $"no local log for ($d): built elsewhere or substituted, `repkgs build` it here first" }
-  print $r.stdout
-}
+    --for P: platform, e.g. aarch64-linux, x86_64-windows-gnu
+    ATTRS: package attributes (jq, jq.tests)"""
+    if not attrs:
+        fail("repkgs build <attr>…, or nix-build nix/checks.nix for the whole set")
+    return _nix_build(ROOT, attrs, for_)
 
-# packages a platform supports, or the ones it does not and why
-def "main list" [
-  --for: string # platform
-  --unsupported # show what `supported` filters out, with the reason
-  --json (-j) # machine-readable
-]: nothing -> any {
-  let set = (set-expr $for)
-  let rows = (if $unsupported {
-    eval $"let s = ($set); in map \(n: { name = n; reason = s.${n}.unsupportedReason; }\) \(builtins.filter \(n: !s.${n}.supported\) \(builtins.attrNames s\)\)"
-  } else {
-    eval $"let s = ($set); in builtins.filter \(n: s.${n}.supported\) \(builtins.attrNames s\)"
-  })
-  if $json { $rows | to json } else if $unsupported { $rows } else { $rows | wrap name }
-}
+def test(*attrs, for_ = None):
+    """build <pkg>.tests (tests.separate packages), or the package itself when it tests in-build
 
-# version, platform support, build systems and features of one package without building it
-def "main info" [
-  --for: string # platform
-  --json (-j) # machine-readable: the full record
-  attr: string
-]: nothing -> any {
-  let p = (eval $"let p = (pkg-expr $attr $for); in { name = p.pname; version = p.version or null; platform = p.platform; supported = p.supported; reason = p.unsupportedReason; uses = p.args.uses or []; features = builtins.mapAttrs \(n: d: d // { value = p.features.${n}; }\) \(p.args.features or {}\); }")
-  if $json { return ($p | to json) }
-  print ({name: $p.name, version: $p.version, platform: $p.platform, uses: ($p.uses | str join " ")}
-    | merge (if $p.supported { {} } else { {unsupported: $p.reason} }))
-  if ($p.features | is-not-empty) {
-    print ($p.features | transpose feature f | each {|r| {feature: $r.feature, value: ($r.f.value | to nuon), values: ($r.f.values? | default [] | str join " | "), doc: ($r.f.doc? | default "")} } | table -i false)
-  }
-}
+    No attrs: the builder's own tests (tests/builder), run those after editing builder/
+    --for P: platform"""
+    if not attrs:
+        return _nix_build(ROOT + "/tests/builder", [], for_)
+    targets = [a + ".tests" if eval_nix(pkg_expr(a, for_) + " ? tests") else a for a in attrs]
+    return build(for_ = for_, *targets)
 
-# the options every build system accepts (<name>.* in a package.nix): builder/systems/<name>.nu OPTIONS
-def "main options" [
-  --json (-j) # machine-readable: { <system> = { <option> = { default, doc, type? } } }
-  ...systems: string # build systems, default all
-]: nothing -> any {
-  let dir = $"(root)/builder/systems"
-  let have = (ls --short-names $dir | get name | where { $in ends-with .nu } | each { str replace .nu "" })
-  let names = (if ($systems | is-empty) { $have } else { $systems | uniq })
-  let unknown = ($names | where $it not-in $have)
-  if ($unknown | is-not-empty) { fail $"no build system '($unknown | str join ' ')', have: ($have | str join ' ')" }
-  let all = ($names | each {|bs| {$bs: (^$nu.current-exe --no-config-file -c $"use ($dir)/($bs).nu; $($bs).OPTIONS | to nuon" | from nuon)} } | into record)
-  if $json { return ($all | to json) }
-  let common = "every system also takes `root` (directory below the source), those with a tool `tool` (the package providing it) and those with lock files `deps` (the fetched dependencies, by default from the package's own lock file)"
-  print $"($common)\n"
-  for bs in $names {
-    print $"## ($bs)\n"
-    print ($all | get $bs | transpose option v | each {|r| {option: $"`($bs).($r.option)`", type: ($r.v.type? | default ($r.v.default | describe | str replace -r '<.*' "")), default: ($r.v.default | to nuon), meaning: $r.v.doc} } | to md --pretty)
-    print ""
-  }
-}
+def log_(attr, *, for_ = None):
+    """the build log of a package's derivation
 
-# a new package directory with sources.toml from a purl and url template (uptrack init)
-def "main new" [
-  name: string # attribute name
-  purl: string # pkg:github/owner/repo, pkg:pypi/name, pkg:gnu/name, …
-  url: string # source url with {version} {tag} {major} {minor}
-]: nothing -> nothing {
-  let dir = $"(root)/pkgs/($name | str substring 0..<2)/($name)"
-  if ($dir | path exists) { fail $"($dir) exists" }
-  try { ^$"(root)/pkgs/up/uptrack/src/uptrack" init $dir $purl $url } catch {
-    rm -rf $dir
-    fail $"uptrack init failed for ($purl), nothing written"
-  }
-  if not ($"($dir)/package.nix" | path exists) {
-    $"{\n  package,\n  pkgs,\n}:\npackage {\n  name = \"($name)\";\n  uses = [ \"autotools\" ];\n}\n" | save $"($dir)/package.nix"
-  }
-  print -e $"($dir): edit package.nix, then repkgs build ($name)"
-}
+    --for P: platform"""
+    d = drv(attr, for_)
+    r = sh_result("nix $XP log $d")
+    if r.code:
+        fail("no local log for %s: built elsewhere or substituted, `repkgs build` it here first" % d)
+    print(r.out)
 
-# versions and lock tables: uptrack check | apply | lock | verify | rehash | list
-def --wrapped "main update" [...args: string]: nothing -> nothing {
-  ^$"(root)/pkgs/up/uptrack/src/uptrack" ...$args
-}
+def list_(*, for_ = None, unsupported = False, json = False):
+    """packages a platform supports, or the ones it does not and why
 
-# rebuild and compare against the store (nix-build --check)
-def "main repro" [
-  --for: string # platform
-  ...attrs: string # default: zlib xz pcre2 jq sqlite ncurses
-]: nothing -> table {
-  let attrs = (if ($attrs | is-empty) { [zlib xz pcre2 jq sqlite ncurses] } else { $attrs })
-  $attrs | each {|a|
-    let build = (^nix-build (root) ...$XP -A $a --no-out-link ...(cache-args) ...(platform-arg $for) | complete)
-    if $build.exit_code != 0 { return {attr: $a, status: build-failed} }
-    # --check compiles for real: no cache
-    let check = (^nix-build (root) ...$XP -A $a --no-out-link --check --keep-failed ...(platform-arg $for) | complete)
-    {attr: $a, status: (if $check.exit_code == 0 { "reproducible" } else if $check.stderr =~ "may not be deterministic|differs" { "DIFFERS" } else { "check-failed" })}
-  }
-}
+    --for P: platform
+    --unsupported: show what `supported` filters out, with the reason
+    -j, --json: machine-readable"""
+    if unsupported:
+        query = "map (n: { name = n; reason = s.${n}.unsupportedReason; }) (builtins.filter (n: !s.${n}.supported) (builtins.attrNames s))"
+    else:
+        query = "builtins.filter (n: s.${n}.supported) (builtins.attrNames s)"
+    rows = eval_nix(set_query(for_, query))
+    if json:
+        print(to_json(rows, indent = 2))
+    elif unsupported:
+        _table(["name", "reason"], [[r["name"], str(r["reason"])] for r in rows])
+    else:
+        _table(["name"], [[n] for n in rows])
 
-# the compile cache daemon: start | stop | status
-def "main cache" [
-  action: string # start, stop or status
-  --size: int = 50 # GiB before whole packs are evicted (start)
-]: nothing -> nothing {
-  let dir = (jigd-dir)
-  let sock = $"($dir)/socket"
-  let pidfile = $"($dir)/pid"
-  match $action {
-    "start" => {
-      if (is-socket $sock) { print -e $"jigd already serving ($sock)"; return }
-      mkdir $dir
-      rm -f $sock
-      let jigd = (^nix-build (root) ...$XP -A jigd --no-out-link | str trim)
-      let pid = (^sh -c $"JIGD_SIZE=($size) setsid ($jigd)/bin/jigd ($sock) >($dir)/log 2>&1 & echo $!" | str trim)
-      $pid | save -f $pidfile
-      print -e $"jigd pid ($pid), socket ($sock), log ($dir)/log"
-    }
-    "stop" => { if ($pidfile | path exists) { ^kill (open --raw $pidfile | str trim); rm -f $pidfile $sock } }
-    "status" => {
-      let s = (jigd-socket)
-      if $s == null { print "jigd: not running"; return }
-      print $"jigd: ($s)"
-      if ($"($dir)/log" | path exists) { ^tail -n 3 $"($dir)/log" }
-    }
-    _ => { fail "repkgs cache start|stop|status" }
-  }
-}
+def _value(v):
+    return v if type(v) == "string" else to_json(v)
 
-# build seed nars on this machine and upload them (pkgs/se/seed/upload.nu)
-def --wrapped "main seed" [...args: string]: nothing -> nothing {
-  ^$"(root)/pkgs/se/seed/upload.nu" ...$args
-}
+def info(attr, *, for_ = None, json = False):
+    """version, platform support, build systems and features of one package without building it
 
-# cross build <pkg> for cpus upstream has no binaries for and upload it as <pkg>-bootstrap's source (tools/upload-bootstrap.nu)
-def --wrapped "main bootstrap" [...args: string]: nothing -> nothing {
-  ^$"(root)/tools/upload-bootstrap.nu" ...$args
-}
+    --for P: platform
+    -j, --json: machine-readable: the full record"""
+    p = eval_nix("let p = %s; in { name = p.pname; version = p.version or null; platform = p.platform; supported = p.supported; reason = p.unsupportedReason; uses = p.args.uses or []; features = builtins.mapAttrs (n: d: d // { value = p.features.${n}; }) (p.args.features or {}); }" % pkg_expr(attr, for_))
+    if json:
+        print(to_json(p, indent = 2))
+        return
+    record = [["name", p["name"]], ["version", p["version"]], ["platform", p["platform"]], ["uses", " ".join(p["uses"])]]
+    if not p["supported"]:
+        record.append(["unsupported", p["reason"]])
+    width = max([len(k) for k, _ in record])
+    for k, v in record:
+        print((k + " " * (width - len(k)) + "  " + ("" if v == None else _value(v))).rstrip())
+    if p["features"]:
+        print()
+        _table(["feature", "value", "values", "doc"], [
+            [name, to_json(f["value"]), " | ".join([_value(x) for x in f.get("values", [])]), f.get("doc", "")]
+            for name, f in p["features"].items()
+        ])
 
-# format and lint the tree (treefmt)
-def --wrapped "main fmt" [...args: string]: nothing -> nothing {
-  cd (root)
-  ^treefmt ...$args
-}
+def options(*systems, json = False):
+    """the options every build system accepts: builder/systems/<name>.star OPTIONS, as JSON
+
+    { <system> = { <option> = { default, doc, type? } } }, for <system>.<option> in a package.nix.
+    Every system also takes `root` (directory below the source), those with a tool `tool` (the
+    package providing it) and those with lock files `deps` (the fetched dependencies, by default
+    from the package's own lock file).
+    SYSTEMS: build systems, default all
+    -j, --json: the same"""
+    have = [f.split("/")[-1].removesuffix(".star") for f in glob(ROOT + "/builder/systems/*.star")]
+    names = list({s: None for s in systems}) or have
+    unknown = [n for n in names if n not in have]
+    if unknown:
+        fail("no build system '%s', have: %s" % (" ".join(unknown), " ".join(have)))
+
+    # a rig of its own: the modules of builder/ load each other by bare name
+    text = ["load(\"systems/%s.star\", \"%s\")" % (n, n) for n in names]
+    text.append("print(to_json({%s}))" % ", ".join(["\"%s\": %s.OPTIONS" % (n, n) for n in names]))
+    out = sh_out("$rig --path $path -c $text", rig = rig_exe(), path = ROOT + "/builder", text = "\n".join(text))
+    print(to_json(from_json(out), indent = 2))
+
+def new(name, purl, url):
+    """a new package directory with sources.toml from a purl and url template (uptrack init)
+
+    NAME: attribute name
+    PURL: pkg:github/owner/repo, pkg:pypi/name, pkg:gnu/name, …
+    URL: source url with {version} {tag} {major} {minor}"""
+    dir = "%s/pkgs/%s/%s" % (ROOT, name[:2], name)
+    if exists(dir):
+        fail(dir + " exists")
+    init = lambda: sh("$uptrack init $dir $purl $url", uptrack = ROOT + "/pkgs/up/uptrack/src/uptrack")
+    if status(init):
+        rm("-rf", dir)
+        fail("uptrack init failed for %s, nothing written" % purl)
+    if not exists(dir + "/package.nix"):
+        write(dir + "/package.nix", "{\n  package,\n  pkgs,\n}:\npackage {\n  name = \"%s\";\n  uses = [ \"autotools\" ];\n}\n" % name)
+    log("%s: edit package.nix, then repkgs build %s" % (dir, name))
+
+def repro(*attrs, for_ = None):
+    """rebuild and compare against the store (nix-build --check)
+
+    --for P: platform
+    ATTRS: default zlib xz pcre2 jq sqlite ncurses"""
+    rows = []
+    for a in attrs or ["zlib", "xz", "pcre2", "jq", "sqlite", "ncurses"]:
+        argv = [ROOT] + XP + ["-A", a, "--no-out-link"]
+        if sh_result("nix-build $argv $cache $platform", cache = cache_args(), platform = platform_arg(for_)).code:
+            rows.append([a, "build-failed"])
+            continue
+
+        # --check compiles for real: no cache
+        check = sh_result("nix-build $argv --check --keep-failed $platform", platform = platform_arg(for_))
+        if not check.code:
+            rows.append([a, "reproducible"])
+        else:
+            differs = re_find("may not be deterministic|differs", check.err)
+            rows.append([a, "DIFFERS" if differs else "check-failed"])
+    _table(["attr", "status"], rows)
+
+def cache(action, *, size = 50):
+    """the compile cache daemon: start | stop | status
+
+    --size N: GiB before whole packs are evicted (start)"""
+    dir = jigd_dir()
+    sock = dir + "/socket"
+    pidfile = dir + "/pid"
+    if action == "start":
+        if is_socket(sock):
+            log("jigd already serving " + sock)
+            return
+        mkdir(dir)
+        rm("-f", sock)
+        jigd = sh_out("nix-build $ROOT $XP -A jigd --no-out-link")
+
+        # the shell of rig has no `&`
+        script = 'JIGD_SIZE=$1 setsid "$2" "$3" >"$4" 2>&1 & echo $!'
+        pid = sh_out("command sh -c $script sh $size $jigd/bin/jigd $sock $dir/log")
+        write(pidfile, pid)
+        log("jigd pid %s, socket %s, log %s/log" % (pid, sock, dir))
+    elif action == "stop":
+        if exists(pidfile):
+            # nor `kill`, also not after `command`
+            sh("command sh -c 'kill $1' sh $pid", pid = read(pidfile).strip())
+            rm("-f", pidfile, sock)
+    elif action == "status":
+        s = jigd_socket()
+        if s == None:
+            print("jigd: not running")
+            return
+        print("jigd: " + s)
+        if exists(dir + "/log"):
+            sh("tail -n 3 $f", f = dir + "/log")
+    else:
+        fail("repkgs cache start|stop|status")
+
+# These give all their arguments on, also --help (`raw` in main)
+
+def _run(path, argv):
+    return status(lambda: sh("$path $argv", path = ROOT + "/" + path))
+
+def update(*argv):
+    """versions and lock tables: uptrack check | apply | lock | verify | rehash | list"""
+    return _run("pkgs/up/uptrack/src/uptrack", argv)
+
+def seed(*argv):
+    """build seed nars on this machine and upload them (pkgs/se/seed/upload.star)"""
+    return _run("pkgs/se/seed/upload.star", argv)
+
+def bootstrap(*argv):
+    """cross build <pkg> for cpus upstream has no binaries for and upload it as <pkg>-bootstrap's source (tools/upload-bootstrap.star)"""
+    return _run("tools/upload-bootstrap.star", argv)
+
+def fmt(*argv):
+    """format and lint the tree (treefmt)"""
+    cd(ROOT)
+    return status(lambda: sh("treefmt $argv"))
+
+def main():
+    cli(
+        {
+            "build": build,
+            "test": test,
+            "log": log_,
+            "list": list_,
+            "info": info,
+            "options": options,
+            "new": new,
+            "update": update,
+            "repro": repro,
+            "cache": cache,
+            "seed": seed,
+            "bootstrap": bootstrap,
+            "fmt": fmt,
+            "dev": dev,
+        },
+        short = {"j": "json"},
+        raw = ["update", "seed", "bootstrap", "fmt"],
+        doc = "repkgs: build, test and update the packages of the set",
+    )

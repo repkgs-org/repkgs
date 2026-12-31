@@ -332,7 +332,7 @@ class DaemonConnection {
       return false;
     }
     std::ranges::copy(remote, std::begin(addr.sun_path));
-    UniqueFd sock(::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));
+    UniqueFd sock = UnixSocket();
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the sockets API is defined this way
     if (!sock.valid() || ::connect(sock.get(), reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0) {
       std::println(stderr, "jig nix-store: cannot connect to {}", remote);

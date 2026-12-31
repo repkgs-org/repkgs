@@ -1,6 +1,6 @@
 # MSVC CRT + STL, UCRT and the Windows SDK for one cpu as {crt,sdk}/, what `clang -target
 # *-windows-msvc /winsysroot` expects: fetched payload by payload off the Visual Studio
-# manifest (builder/fetch/winsdk.nu), nothing compiled. Unfree, stays out of the public cache.
+# manifest (builder/fetch/winsdk.star), nothing compiled. Unfree, stays out of the public cache.
 {
   package,
   fetch,

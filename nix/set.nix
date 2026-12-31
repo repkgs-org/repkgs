@@ -30,7 +30,7 @@ let
     cross = platform != system;
     buildRustTriple = (platforms.forSystem system "glibc").rustTriple;
     buildTriple = (platforms.forSystem system "glibc").gnuTriple;
-    # its address cap is $QEMU_RESERVED_VA (builder/prepare.nu), build systems want one word here
+    # its address cap is $QEMU_RESERVED_VA (builder/prepare.star), build systems want one word here
     emulator =
       if cross && os == "linux" then
         [ "${buildPkgs.qemu}/bin/qemu-${stage.platform.names.qemu}" ]
@@ -67,7 +67,7 @@ let
   };
   # On PATH after the toolchain and the build systems' tools. GNU userland precedes the seed because
   # build scripts in the wild need more than toybox. llvm brings the object tools, the seed bsdtar,
-  # nu, sh. `bootstrap` is what the base userland itself is built with (`bootstrapTools = true`).
+  # sh. `bootstrap` is what the base userland itself is built with (`bootstrapTools = true`).
   baseTools = {
     full =
       (with buildPkgs; [
@@ -94,9 +94,9 @@ let
 
   package = import ./package.nix {
     platform = plat;
-    nu = bootstrap.seed;
+    inherit (bootstrap) rig seed;
     inherit lib;
-    # `prebuilt = true` patches upstream ELFs with it (builder/implant.nu)
+    # `prebuilt = true` patches upstream ELFs with it (builder/implant.star)
     relocTools = [ buildPkgs.formatelf ];
     inherit
       toolchain
@@ -118,9 +118,9 @@ let
   };
 
   fetch = import ./fetch.nix {
+    inherit (bootstrap) rig seed;
     inherit (bootstrap.stage0) jig;
     sevenzip = buildPkgs."7zip";
-    nu = bootstrap.seed;
     inherit system;
     inherit (plat) cpu;
   };
@@ -150,6 +150,7 @@ let
   };
   readSources = import ./sources.nix {
     unpacker = bootstrap.seed;
+    inherit (bootstrap) rig;
     inherit system;
   };
   callPackage =
@@ -255,13 +256,18 @@ in
     else
       self
   );
-  inherit bootstrap buildSystems toolchain;
+  inherit
+    bootstrap
+    buildSystems
+    toolchain
+    ;
+  inherit (bootstrap) rig;
   # a dev shell from this set's packages (nix/mk-shell.nix): mkShell carries the set's cc
   # wrapper, mkShellNoCC does not
   inherit mkShell;
   mkShellNoCC = args: mkShell (args // { cc = false; });
   bundle = import ./bundle.nix {
-    nu = bootstrap.seed;
+    inherit (bootstrap) rig;
     tools = [ buildPkgs.formatelf ] ++ baseTools.bootstrap;
     tree = ../builder;
   };

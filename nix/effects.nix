@@ -4,6 +4,7 @@
 _:
 let
   pkgs = nixpkgs.legacyPackages.x86_64-linux;
+  rig = import ./rig.nix { inherit pkgs; };
   inherit (import "${nixbot}/herculesCI/effects-lib.nix" { inherit pkgs; }) mkEffect;
 in
 {
@@ -13,7 +14,7 @@ in
     inputs = [
       pkgs.curl
       pkgs.jq
-      pkgs.nushell
+      rig
     ];
     secretsMap.github.type = "GitToken";
     effectScript = ''
@@ -23,7 +24,7 @@ in
       get() { curl -sSf -H "Authorization: Bearer $(readSecretString github .token)" -H "Accept: application/vnd.github+json" "$1"; }
       get "$api" > pr.json
       jq -r '.body // ""' pr.json > body.md
-      if problems=$(nu ${../tools/pr-format.nu} "$(jq -r .title pr.json)" body.md); then
+      if problems=$(rig tool ${../tools/pr-format.star} -- "$(jq -r .title pr.json)" body.md); then
         # only to replace an earlier report: a comment on each correct pull request is noise
         if get "$api/comments?per_page=100" | jq -e 'any(.[]; .body | contains("<!-- nixbot:pr-format -->"))' > /dev/null; then
           nixbot-pr-comment --replace-marker pr-format "The title and the description match the format of the README."

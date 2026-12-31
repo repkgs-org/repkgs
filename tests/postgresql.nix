@@ -17,10 +17,10 @@ derivation {
   outputHashMode = "recursive";
   outputHashAlgo = "sha256";
   PATH = "${seed}/bin";
-  builder = "${seed}/bin/nu";
+  builder = "${set.rig}/bin/rig";
   args = [
-    "--no-config-file"
-    "--include-path=${./builder/lib}"
-    "${./postgresql/test.nu}"
+    "--path"
+    "${./builder/lib}"
+    "${./postgresql/test.star}"
   ];
 }

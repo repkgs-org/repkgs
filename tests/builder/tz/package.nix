@@ -7,8 +7,8 @@ package {
     {
       name = "build";
       run = ''
-        mkdir $"($c.out)/bin"
-        x cc tz.c -o $"($c.out)/bin/tz"
+        mkdir -p $out/bin
+        cc tz.c -o $out/bin/tz
       '';
     }
   ];

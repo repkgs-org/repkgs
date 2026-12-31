@@ -1,9 +1,9 @@
 # From the seed to a configured `cc` per platform:
 #   stage0  seed clang, musl    -> jig and a cc for the build machine
-#   stage1  seed clang, glibc   -> a cc to host cmake and llvm (clang+lld, all targets, toolchain.nu)
+#   stage1  seed clang, glibc   -> a cc to host cmake and llvm (clang+lld, all targets, toolchain.star)
 #   stage2  our clang           -> compiler-rt, libc, libc++, cc and launch for every platform
-# Each derivation is `nu run.nu <recipe>.nu` with structured attrs as its environment. Recipes
-# live with their package (pkgs/<name>/bootstrap.nu, pkgs/ll/llvm/*.nu) or here (sysroot.nu).
+# Each derivation is `rig run.star <recipe>.star` with structured attrs as its environment. Recipes
+# live with their package (pkgs/<name>/bootstrap.star, pkgs/ll/llvm/*.star) or here (sysroot.star).
 {
   seed ? null,
   system ? builtins.currentSystem,
@@ -19,10 +19,15 @@ let
       builtins.storePath seed
     else
       seed;
+  # from its source with the upstream Go: the seed has none
+  rig = import ../pkgs/ri/rig/build.nix {
+    inherit system;
+    seed = seedPath;
+  };
   # the seed's own sources.toml is read without an unpacker: it is the unpacker
   sources = import ../nix/sources.nix {
     unpacker = seedPath;
-    inherit system;
+    inherit rig system;
   };
   source' =
     name:
@@ -32,13 +37,13 @@ let
   source = name: (source' name).default;
 
   recipes = {
-    sysroot = ./sysroot.nu;
-    compiler-rt = pkg "llvm" + "/compiler-rt.nu";
-    runtimes = pkg "llvm" + "/runtimes.nu";
-    cc = pkg "llvm" + "/cc.nu";
-    llvm = pkg "llvm" + "/toolchain.nu";
-    cmake = pkg "cmake-bootstrap" + "/bootstrap.nu";
-    linux-headers = pkg "linux" + "/bootstrap.nu";
+    sysroot = ./sysroot.star;
+    compiler-rt = pkg "llvm" + "/compiler-rt.star";
+    runtimes = pkg "llvm" + "/runtimes.star";
+    cc = pkg "llvm" + "/cc.star";
+    llvm = pkg "llvm" + "/toolchain.star";
+    cmake = pkg "cmake-bootstrap" + "/bootstrap.star";
+    linux-headers = pkg "linux" + "/bootstrap.star";
   };
   # per recipe, so that editing jig rebuilds jig and cc, not glibc. One thunk each: eval forces a
   # source once however many stage derivations use it
@@ -102,17 +107,16 @@ let
     };
   };
   # the recipe plus what it imports, laid out as in the tree (bootstrap/, builder/, pkgs/x/x/) so
-  # `use ../../bootstrap/lib.nu` resolves and an edit to one recipe rebuilds only its step
+  # `load("../../../bootstrap/lib.star")` resolves and an edit to one recipe rebuilds only its step
   recipe' =
     name:
     let
-      file = recipes.${name} or (pkg name + "/bootstrap.nu");
-      rel = if name == "sysroot" then "bootstrap/${name}.nu" else "pkgs/x/x/${name}.nu";
+      file = recipes.${name} or (pkg name + "/bootstrap.star");
+      rel = if name == "sysroot" then "bootstrap/${name}.star" else "pkgs/x/x/${name}.star";
       layout = {
-        "bootstrap/run.nu" = ./run.nu;
-        "bootstrap/lib.nu" = ./lib.nu;
-        "builder/glob.nu" = ../builder/glob.nu;
-        "builder/log.nu" = ../builder/log.nu;
+        "bootstrap/run.star" = ./run.star;
+        "bootstrap/lib.star" = ./lib.star;
+        "builder/log.star" = ../builder/log.star;
         ${rel} = file;
       };
     in
@@ -121,13 +125,9 @@ let
       path = mkDrv {
         name = "recipe-${name}";
         inherit system;
-        builder = "${seedPath}/bin/nu";
+        builder = "${rig}/bin/rig";
         layout = builtins.toJSON layout;
-        args = [
-          "--no-config-file"
-          "-c"
-          "$env.layout | from json | items {|rel, src| mkdir ($\"($env.out)/($rel)\" | path dirname); cp $src $\"($env.out)/($rel)\" }"
-        ];
+        args = [ "${./recipe.star}" ];
         preferLocalBuild = true;
       };
     };
@@ -156,7 +156,7 @@ let
     outputHashAlgo = "sha256";
     outputs = [ "out" ];
     seed = seedPath;
-    builder = "${seedPath}/bin/nu";
+    builder = "${rig}/bin/rig";
     JIG_STORE_IDENTITY = "content";
     M4 = "m4";
     BISON_PKGDATADIR = "${seedPath}/share/bison";
@@ -168,7 +168,7 @@ let
   mkStage =
     {
       platform,
-      clang ? seedPath, # whose bin/clang compiles, and what cc.nu points jig.json at
+      clang ? seedPath, # whose bin/clang compiles, and what cc.star points jig.json at
       tools ? [ ],
       suffix ? "-${platform.name}",
     }:
@@ -200,8 +200,7 @@ let
       // {
         name = recipeName + (if args ? headersOnly then "-headers" else "") + suffix;
         args = [
-          "--no-config-file"
-          "${r.path}/bootstrap/run.nu"
+          "${r.path}/bootstrap/run.star"
           "${r.path}/${r.rel}"
         ];
         PATH = if extraTools == [ ] then basePath else "${binPath extraTools}:${basePath}";
@@ -242,7 +241,7 @@ let
         }
         // (if linuxHeaders == null then { } else { inherit linuxHeaders; })
       );
-      libc = libcStep { inherit compiler-rt; };
+      libc = libcStep { compilerRt = compiler-rt; };
       base = [
         libc
         linuxHeaders
@@ -389,6 +388,7 @@ in
 {
   seed = seedPath;
   inherit
+    rig
     stage0
     stage1
     toolchain

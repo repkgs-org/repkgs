@@ -13,7 +13,7 @@ ELF post-processor, **jigd** the per-machine daemon behind it (compile cache, bu
    against nixpkgs on the shared packages in [eval.md](eval.md).
 2. **Relocatable outputs.** No output contains its own store path. Every derivation is
    content-addressed, so early cut-off works by default, and a closure runs from any directory.
-3. **Nushell builders.** Structured data, real errors, and a seed of a few static binaries.
+3. **Builders in rig.** Structured data, real errors, and a seed of a few static binaries.
 4. **One toolchain.** One LLVM targets every platform. Cross is an argument to the set.
 5. **A compile cache under Nix.** Editing a recipe recompiles what changed, not everything after it.
 
@@ -31,7 +31,7 @@ part of the platform and injected by jig, so no package carries `-march`.
 
 A package is a function returning a small attrset, the *spec*. `nix/package.nix` checks it
 (unknown field, unknown or mistyped option → error) and makes one derivation whose builder is
-`nu -c <script>`, with everything that is not a dependency in one JSON attribute. No
+`rig build builder/main.star`, with everything that is not a dependency in one JSON attribute. No
 `callPackage`/`mkDerivation`/module layers, no per-package fixpoint: 1000 packages evaluate in
 0.36 s and 10 MB, native or cross.
 
@@ -117,7 +117,7 @@ is an error, not the old tarball. Archives are unpacked once into the store.
 - **Hashes a lock file lacks** (Go, Hackage, LuaRocks) live in one sorted `locks/<eco>.toml`,
   `merge=union`, filled by `uptrack lock`. A package's vendor derivation mentions only its subset.
 - **Native libraries behind locked deps** are decided when the package is pinned: uptrack reads
-  the lock files in the source it just hashed, looks the names up in `builder/sys-libs.nu`
+  the lock files in the source it just hashed, looks the names up in `builder/sys-libs.json`
   (openssl-sys -> openssl, mattn/go-sqlite3 -> sqlite) and writes `sys = [..]` into `[pin]`.
   package.nix adds those the set has on the platform as ordinary dependencies, so eval, `info`,
   `supported` and overrides see them, and ripgrep's package.nix still never lists pcre2. The
@@ -168,15 +168,15 @@ output is an error, not a silent reference.
 
 ## Builders
 
-One nu process per build: `prepare` (env, unpack, patch), the package's phases, `finish`
-(checks, debug split, launchers, fixup, version test, `exports.json`). Build systems are nu
-modules exporting `setup configure build test install`. A package names them:
+One rig process per build: `prepare` (env, unpack, patch), the package's phases, `finish`
+(checks, debug split, launchers, fixup, version test, `exports.json`). Build systems are
+Starlark files that export a struct with `setup workdir configure build test install`. A package names them:
 
 ```nix
 uses = [ "cmake" ];                                   # phases default to the build system's
 cmake.defs = { WITH_FOO = true; };                    # typed options, checked at eval
-phases.after."cmake.install" = [ { name = "x"; run = "<nu>"; } ]; # edits, or the whole list
-phases = [ "foo.gen" "cmake.build" ];                 # foo.<phase> lives in foo.nu beside package.nix
+phases.after."cmake.install" = [ { name = "x"; run = "<shell text>"; } ]; # edits, or the whole list
+phases = [ "foo.gen" "cmake.build" ];                 # foo.<phase> lives in foo.star beside package.nix
 ```
 
 - **Dependencies contribute data, never behaviour.** Each output has a `nix-support/exports.json`
@@ -187,7 +187,7 @@ phases = [ "foo.gen" "cmake.build" ];                 # foo.<phase> lives in foo
 - **Cross is the build system's job**, from one platform record: `--host`/`--build` (always passed, even natively) + `config.site`, meson
   cross file, cmake toolchain file, `CARGO_TARGET_*`, `GOARCH`. Tests run under qemu.
 - **Hardening and reproducibility are compiler defaults.** jig adds `-O2 -g`, frame pointers and
-  the nixpkgs hardening set outside `CFLAGS`, so no Makefile drops them. `builder/hardening.nu`
+  the nixpkgs hardening set outside `CFLAGS`, so no Makefile drops them. `builder/hardening.star`
   is the table, a platform or package turns names off (`cc.hardening.fortify = false`).
   `SOURCE_DATE_EPOCH`, prefix maps and fixed seeds cover reproducibility.
 - **Tests run**, in the build or as `<pkg>.tests` (`tests.separate`). Every `bin/x --version`
@@ -217,7 +217,7 @@ bit-identical. The cost is trust: a cache writer can inject code, hence per user
 ## Toolchain, bootstrap, cross
 
 ```
-seed      static musl: nu, LLVM multicall (clang, lld, llvm-ar …), bsdtar, toybox, dash, make, python
+seed      static musl: LLVM multicall (clang, lld, llvm-ar …), bsdtar, toybox, dash, make, python
 → stage0  musl headers → compiler-rt → musl → linux headers → libc++ → jig → cc     (build machine, seed clang)
 → stage1  the same chain with glibc → cc-boot → cmake → llvm: clang, lld, libLLVM.so  (build machine, seed clang)
 → stage2  linux headers → glibc → compiler-rt → libc++ → cc-<platform>              (per target, stage1's clang)
@@ -225,14 +225,14 @@ seed      static musl: nu, LLVM multicall (clang, lld, llvm-ar …), bsdtar, toy
 ```
 
 The seed's clang compiles stage0 and stage1 and nothing that reaches a package: stage1 exists to
-give our own clang (pkgs/ll/llvm/toolchain.nu, all targets, dynamically linked so plugins can load)
+give our own clang (pkgs/ll/llvm/toolchain.star, all targets, dynamically linked so plugins can load)
 a glibc and libc++ to link against, and every target's runtime is then built by it. cmake, by its
-`./bootstrap`, is the one tool LLVM's build needs beyond the seed. Recipes are nu
-(`pkgs/*/bootstrap.nu`). musl, compiler-rt and the C++ runtimes compile from file lists without
-cmake (the one vendored generated file is compiler-rt's per-cpu builtins list). A target is five
-minutes, stage1's llvm thirty once. What differs per target is keyed
-on object format (`platform.binfmt`: elf, macho, coff), and a libc or SDK tells compiler-rt and
-cc its header dirs and driver flags through `etc/cc/` files. RISC-V needed `-mno-relax`.
+`./bootstrap`, is the one tool LLVM's build needs beyond the seed. Recipes are Starlark
+(`pkgs/*/bootstrap.star`), and rig, built by the upstream Go, runs them. musl, compiler-rt and the
+C++ runtimes compile from file lists without cmake (the one vendored generated file is compiler-rt's
+per-cpu builtins list). A target is five minutes, stage1's llvm thirty once. What differs per target
+is keyed on object format (`platform.binfmt`: elf, macho, coff), and a libc or SDK tells compiler-rt
+and cc its header dirs and driver flags through `etc/cc/` files. RISC-V needed `-mno-relax`.
 
 Self-hosting languages: the upstream binary is `<lang>-bootstrap` (prebuilt, relocated, build
 dependency only) and `<lang>` is built from source with it (Go, Rust, GHC, OpenJDK). Zig

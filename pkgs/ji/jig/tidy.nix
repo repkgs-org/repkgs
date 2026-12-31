@@ -9,6 +9,7 @@ let
       unpacker =
         (import ../../../nix/sources.nix { unpacker = null; } ../../se/seed/sources.toml).fetch
           system;
+      rig = import ../../ri/rig/build.nix { inherit system; };
       inherit system;
     } (../.. + "/${builtins.substring 0 2 name}/${name}/sources.toml")).default;
   thirdParty = pkgs.runCommand "jig-third-party" { } ''

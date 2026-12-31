@@ -1,11 +1,19 @@
-# bundle drv: a package's output as one self-contained tree (builder/bundle.nu), for
+# bundle drv: a package's output as one self-contained tree (builder/bundle.star), for
 # `repkgs bootstrap`. Nix supplies the closure and checks that no store reference is left.
 {
-  nu,
+  rig,
   tools,
   tree,
 }:
 drv:
+let
+  # bundle.star loads core.star, which loads its neighbours
+  starTree = builtins.path {
+    path = tree;
+    name = "build";
+    filter = p: type: type == "directory" || builtins.match ".*\\.star" p != null;
+  };
+in
 derivation {
   name = "${drv.name}-bundle";
   inherit (drv) system;
@@ -13,15 +21,8 @@ derivation {
   __contentAddressed = true;
   outputHashMode = "recursive";
   outputHashAlgo = "sha256";
-  builder = "${nu}/bin/nu";
-  args = [
-    "--no-config-file"
-    "--include-path=${tree}"
-    (builtins.path {
-      path = tree + "/bundle.nu";
-      name = "bundle.nu";
-    })
-  ];
+  builder = "${rig}/bin/rig";
+  args = [ "${starTree}/bundle.star" ];
   package = drv;
   exportReferencesGraph.closure = [ drv ];
   outputChecks.out.allowedReferences = [ ];

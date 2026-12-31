@@ -1,6 +1,6 @@
-# What `uses = [ "<name>" ]` means at eval time: builder/systems/<name>.nu implements the phases
-# and declares the options (its OPTIONS, merged and checked by prepare.nu, read as `options
-# <name>`). Here is only what forms derivation inputs: `phases`, the default order (build test
+# What `uses = [ "<name>" ]` means at eval time: builder/systems/<name>.star implements the phases
+# and declares the options (its OPTIONS, merged and checked by prepare.star, read as
+# `c.options.<name>`). Here is only what forms derivation inputs: `phases`, the default order (build test
 # install unless said otherwise), `tool` (swappable per package as `<name>.tool`) and `tools` (a
 # list, or spec -> list) on PATH, `dependencies` added to the package's, `deps` (spec -> the
 # fetched tree of locked dependencies, by default from the package's own lock file, a package
@@ -22,7 +22,7 @@ let
     pkgs.nodejs
     pkgs.libgcc-shim
   ];
-  nodeTools = [ buildPkgs.libgcc-shim ]; # the same addons while building (builder/node-common.nu)
+  nodeTools = [ buildPkgs.libgcc-shim ]; # the same addons while building (builder/node-common.star)
 in
 builtins.mapAttrs
   (
@@ -31,32 +31,12 @@ builtins.mapAttrs
       extra = if builtins.isFunction (bs.tools or [ ]) then bs.tools else _: bs.tools or [ ];
     in
     {
-      module = "systems/${name}.nu";
       phases = map (v: "${name}.${v}") (
         bs.phases or [
           "build"
           "test"
           "install"
         ]
-      );
-      # script text nix/package.nix would otherwise assemble per package: the setup block and,
-      # for any "<name>.<verb>" a package may list, its body and whether it is a test phase
-      setup = "note setup ${name}\ndo --env {\nmkdir (${name} workdir)\ncd (${name} workdir)\n${name} setup\n}";
-      phase = builtins.listToAttrs (
-        map
-          (verb: {
-            name = "${name}.${verb}";
-            value = {
-              test = verb == "test";
-              body = "note phase ${name}.${verb}\ndo {\ncd (${name} workdir)\n${name} ${verb}\n}";
-            };
-          })
-          [
-            "configure"
-            "build"
-            "test"
-            "install"
-          ]
       );
       # what the package's `<name>` record starts from at eval time: root, tool, deps
       defaults =

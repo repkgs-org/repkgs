@@ -44,9 +44,9 @@ package {
     {
       name = "llvm-config-host";
       run = ''
-        x cmake --build NATIVE --target llvm-config
-        mkdir $"($c.out)/host"
-        cp NATIVE/bin/llvm-config $"($c.out)/host/llvm-config"
+        cmake --build NATIVE --target llvm-config
+        mkdir -p $out/host
+        cp NATIVE/bin/llvm-config $out/host/llvm-config
       '';
     }
   ];

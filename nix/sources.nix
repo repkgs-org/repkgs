@@ -1,8 +1,9 @@
-# Reads a sources.toml (docs/uptrack.md). URL templates expand like pkgs/up/uptrack/src/pipeline.nu `expand`.
-# `unpacker`: store path with bin/{nu,bsdtar} (the seed; nu's `http get` does the download).
-# Only the seed's own sources.toml (a .nar) is read without one.
+# Reads a sources.toml (docs/uptrack.md). URL templates expand like pkgs/up/uptrack/src/pipeline.star `expand`.
+# `rig` (pkgs/ri/rig/build.nix) downloads, and `unpacker`, a store path with bin/bsdtar (the seed), unpacks.
+# What needs no unpacking is read without them: the seed itself (a .nar) and the Go that builds rig.
 {
   unpacker,
+  rig ? null,
   system ? null,
 }:
 let
@@ -34,10 +35,9 @@ let
   # what every fetch-and-unpack derivation shares
   fetchCommon = {
     inherit system unpacker;
-    builder = "${unpacker}/bin/nu";
+    builder = "${rig}/bin/rig";
     args = [
-      "--no-config-file"
-      ../pkgs/up/uptrack/src/unpack.nu
+      ../pkgs/up/uptrack/src/unpack.star
       "--fetch"
     ];
     outputHashMode = "recursive";
@@ -132,9 +132,9 @@ let
           isNar = builtins.match ".*\\.nar(\\.[a-z0-9]+)?" url != null;
         in
         # `hash` is the NAR hash of what lands in the store: for archives the unpacked tree (single
-        # top-level directory stripped, u+w; uptrack's unpack.nu so its hashes agree), fetched and
-        # unpacked by one fixed-output derivation running the seed's nu (http get, rustls + built-in
-        # roots) and bsdtar, so builds copy a directory instead of decompressing every time.
+        # top-level directory stripped, u+w; uptrack's unpack.star so its hashes agree), fetched and
+        # unpacked by one fixed-output derivation running rig (its own TLS roots) and the seed's
+        # bsdtar, so builds copy a directory instead of decompressing every time.
         # `unpack = false` and .nar urls (the seed itself) go through builtin:fetchurl.
         if !(s.unpack or true) || isNar then
           fetchurl {
@@ -155,7 +155,7 @@ let
     in
     {
       inherit version tag fetch;
-      # our libraries the lock file links (builder/sys-libs.nu), written by uptrack
+      # our libraries the lock file links (builder/sys-libs.star), written by uptrack
       sys = pinned.sys or [ ];
       has = key: byKey ? ${key};
       default = fetch "default";

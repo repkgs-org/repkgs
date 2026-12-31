@@ -11,12 +11,12 @@ package {
     {
       name = "oconfigure";
       run = ''
-        "HAVE_SECCOMP_FILTER=0\nHAVE_SANDBOX_INIT=0\nHAVE_PLEDGE=0\n" | save configure.local
+        printf 'HAVE_SECCOMP_FILTER=0\nHAVE_SANDBOX_INIT=0\nHAVE_PLEDGE=0\n' >configure.local
         # dash: it relies on echo expanding \n
-        x sh ./configure $"PREFIX=($c.out)" $"MANDIR=($c.out)/share/man" LINK_METHOD=shared LINKER_SOSUFFIX=${
+        sh ./configure PREFIX=$out MANDIR=$out/share/man LINK_METHOD=shared LINKER_SOSUFFIX=${
           if platform.os == "macos" then "dylib" else "so"
         }
-        $env.LD_LIBRARY_PATH = $env.PWD # for regress
+        export LD_LIBRARY_PATH=$PWD # for regress
       '';
     }
   ];

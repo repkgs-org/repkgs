@@ -1,6 +1,6 @@
 # What CI builds for one build machine: every supported package of the set as `pkg-<name>`
 # and per other platform as `<platform>-<name>`, separate test suites (tests.separate) as
-# `tests-<name>`, tests/builder as `builder-*`, treefmt and the
+# `tests-<name>`, tests/builder as `builder-*`, treefmt, `package-phases` (nix/phases.nix) and the
 # seed. x86_64-windows-msvc is not in the default list: the SDK under its toolchain is unfree
 # and stays out of the public cache. flake.nix maps this over its systems as `checks`;
 # `nix-build nix/checks.nix` without flakes, `-A pkg-jq` for one.
@@ -41,14 +41,38 @@ lib.mergeAttrsList (map forPlatform platforms)
   libcap = import ../tests/libcap.nix { inherit system; };
   uptrack = import ../tests/uptrack.nix { inherit system; };
   postgresql = import ../tests/postgresql.nix { inherit system; };
+  package-phases = import ./phases.nix {
+    inherit system setFor;
+    # also those that CI does not build
+    platforms = platforms ++ [
+      "aarch64-macos"
+      "x86_64-windows-msvc"
+    ];
+  };
+  # the Go tests of rig on Linux, with the comparison of its shell with dash
+  rig-tests =
+    pkgs.runCommand "rig-tests"
+      {
+        nativeBuildInputs = [
+          pkgs.go
+          pkgs.dash
+          pkgs.gnumake
+        ];
+        modules = (import ../pkgs/ri/rig/build.nix { inherit system; }).proxy;
+        spec = ../pkgs/ri/rig;
+      }
+      ''
+        printf '%s\n' "$modules" | ${pkgs.libarchive}/bin/bsdtar -xf - -C .
+        cp -r "$spec" rig && chmod -R u+w rig && cd rig/src
+        export HOME=$PWD GOPROXY=file://$NIX_BUILD_TOP/proxy GOSUMDB=off GOFLAGS=-mod=readonly GOTOOLCHAIN=local CGO_ENABLED=0
+        go test -count=1 ./...
+        touch $out
+      '';
   treefmt =
     pkgs.runCommand "treefmt-check"
       {
         nativeBuildInputs = [
-          (import ../treefmt.nix {
-            inherit pkgs;
-            evaluates = false;
-          })
+          (import ../treefmt.nix { inherit pkgs; })
         ];
       }
       "cp -r ${
