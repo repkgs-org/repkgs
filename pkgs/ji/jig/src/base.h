@@ -40,6 +40,9 @@ class UniqueFd {
   int fd_ = -1;
 };
 
+// AF_UNIX stream socket that the programs jig starts do not inherit
+auto UnixSocket() -> UniqueFd;
+
 auto ReadFile(const fs::path& path) -> std::optional<std::string>;
 // Write via temp file + rename: a reader that has the previous file mmapped (llvm-ar under
 // parallel make) must never see it truncated in place. The temp name starts with a dot so

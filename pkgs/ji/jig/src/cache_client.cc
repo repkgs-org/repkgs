@@ -31,7 +31,7 @@ auto CacheClient::Connect(const std::string& socket_path) -> bool {
     return false;
   }
   std::ranges::copy(socket_path, std::begin(addr.sun_path));
-  UniqueFd sock(::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));
+  UniqueFd sock = UnixSocket();
   if (!sock.valid()) {
     return false;
   }

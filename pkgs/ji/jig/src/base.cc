@@ -2,6 +2,7 @@
 
 #include <blake3.h>
 #include <fcntl.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -51,6 +52,20 @@ void UniqueFd::Reset(int raw_fd) {
     ::close(fd_);
   }
   fd_ = raw_fd;
+}
+
+auto UnixSocket() -> UniqueFd {
+#ifdef SOCK_CLOEXEC
+  return UniqueFd(::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));
+#else
+  // macOS
+  UniqueFd sock(::socket(AF_UNIX, SOCK_STREAM, 0));
+  if (sock.valid()) {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): fcntl(2) is variadic in POSIX
+    ::fcntl(sock.get(), F_SETFD, FD_CLOEXEC);
+  }
+  return sock;
+#endif
 }
 
 constexpr size_t kReadChunk = size_t{1} << 16U;
