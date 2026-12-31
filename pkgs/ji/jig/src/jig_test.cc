@@ -302,6 +302,22 @@ void TestManifest() {
   jig::WriteFile(dir + "/early/a.h", "A2");
   assert(jig::ValidateManifest(offline, key, shadow.text).error_or("") == "appeared:" + dir + "/early/a.h");
   std::filesystem::remove_all(dir);
+
+  // variables: unset is not empty, and only the crate's own directory may have another store hash
+  // NOLINTBEGIN(concurrency-mt-unsafe): single-threaded
+  const std::string other_vendor = JIG_STORE_DIR "/1123456789abcdfghijklmnpqrsvwxyz-cargo-vendor";
+  setenv("CARGO_MANIFEST_DIR", VENDOR_ROOT, 1);
+  const jig::Manifest env = jig::BuildManifest(offline, key, {}, "", {}, V({"CARGO_MANIFEST_DIR", "JIG_T"}));
+  setenv("CARGO_MANIFEST_DIR", other_vendor.c_str(), 1);
+  assert(jig::ValidateManifest(offline, key, env.text) == env.result_key);
+  for (const char* value : {"", VENDOR_ROOT}) {
+    setenv("JIG_T", value, 1);
+    assert(jig::ValidateManifest(offline, key, env.text).error_or("") == "env-changed:JIG_T");
+  }
+  const jig::Manifest exact = jig::BuildManifest(offline, key, {}, "", {}, V({"JIG_T"}));
+  setenv("JIG_T", other_vendor.c_str(), 1);
+  assert(jig::ValidateManifest(offline, key, exact.text).error_or("") == "env-changed:JIG_T");
+  // NOLINTEND(concurrency-mt-unsafe)
 }
 
 const char* const kElfConf =
@@ -423,10 +439,12 @@ void TestDriverLink() {
 // cargo runs rustc from the workspace root and dep-info names module files relative to it
 void TestDepInfo() {
   const jig::DepInfo info = jig::ParseDepInfo(
-      "out/t.d: src/lib.rs src/m.rs\n\nout/libt.rlib: src/lib.rs src/m.rs\n\nsrc/lib.rs:\nsrc/m.rs:\n# env-dep:X\n");
+      "out/t.d: src/lib.rs src/m.rs\n\nout/libt.rlib: src/lib.rs src/m.rs\n\nsrc/lib.rs:\nsrc/m.rs:\n"
+      "# env-dep:X\n# env-dep:Y=\n# env-dep:Z=a=b\\nc: d\n# checksum:0 file_len:1 src/m.rs\n");
   assert(info.outputs == V({"out/t.d", "out/libt.rlib"}));
   const std::string cwd = std::filesystem::current_path().string();
   assert(info.inputs == V({(cwd + "/src/lib.rs").c_str(), (cwd + "/src/m.rs").c_str()}));
+  assert(info.env == V({"X", "Y", "Z"}));
 }
 
 void TestRustInvocation() {

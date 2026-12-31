@@ -1,5 +1,5 @@
 // rustc mode (argv[0] = rustcwrap, cargo's RUSTC_WRAPPER). Same two-key scheme as C: the crate
-// root is the primary source, rustc's dep-info lists every module file (the manifest inputs),
+// root is the primary source, rustc's dep-info lists every module file and variable (the manifest inputs),
 // --extern rlibs are hashed into k1. Artifacts = every rule head in the dep-info (rlib, rmeta,
 // .d), stored as one blob. Cargo always passes --out-dir and --emit=dep-info,…, so the command
 // line is left untouched. Crates that link (bin, proc-macro, cdylib, dylib) are not cached:
@@ -35,10 +35,11 @@ struct RustInvocation {
 auto ParseRustInvocation(std::span<const std::string> args) -> RustInvocation;
 
 // dep-info: one "output: inputs…" rule per artifact, then "input:" phony rules and "# …"
-// comments. Inputs come back absolute
+// comments. Inputs come back absolute. `env`: the names in "# env-dep:NAME[=VALUE]"
 struct DepInfo {
   std::vector<std::string> outputs;
   std::vector<std::string> inputs;
+  std::vector<std::string> env;
 };
 auto ParseDepInfo(std::string_view text) -> DepInfo;
 
