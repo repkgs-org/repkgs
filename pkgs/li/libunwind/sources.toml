@@ -4,9 +4,9 @@ purl = "pkg:github/libunwind/libunwind"
 [[source]]
 key = "default"
 url = "https://github.com/libunwind/libunwind/releases/download/{tag}/libunwind-{version}.tar.gz"
-hash = "sha256-iJe6feIFVxPxGDqLLgYe1lrdmy62kQCsqvPMQ4pmjKA="
+hash = "sha256-TzP7vHHiKMGwaZdeAYNpLOjJ+lH1DPx1gySUd3L4RdU="
 
 [pin]
-version = "1.8.4"
+version = "1.10.0"
 date = "2026-12-29"
-tag = "v1.8.4"
+tag = "v1.10.0"

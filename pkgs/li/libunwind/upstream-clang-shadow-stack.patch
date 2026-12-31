@@ -1,0 +1,14 @@
+clang declares _get_ssp and _inc_ssp in immintrin.h, not in x86gprintrin.h. GCC has them in
+both. Without this, a clang that has -fcf-protection on does not compile the x86_64 code.
+
+--- a/src/x86_64/unwind_i.h
++++ b/src/x86_64/unwind_i.h
+@@ -36,7 +36,7 @@
+ #include <ucontext.h>
+ 
+ #if defined(__CET__)
+-# include <x86gprintrin.h>
++# include <immintrin.h>
+ #endif
+ 
+ /* DWARF column numbers for x86_64: */
