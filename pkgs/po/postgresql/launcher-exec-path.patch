@@ -1,0 +1,40 @@
+Find the installation when bin/NAME is a symlink to the launcher of repkgs
+
+find_my_exec() follows bin/initdb with realpath() to the launcher, which is in a
+different package, and looks for bin/postgres there. The launcher executes
+bin/.initdb, so /proc/self/exe names the right directory. Without a launcher
+nothing changes.
+
+--- a/src/common/exec.c
++++ b/src/common/exec.c
+@@ -161,6 +161,30 @@
+ {
+ 	char	   *path;
+ 
++#ifdef __linux__
++
++	/*
++	 * bin/NAME can be a symlink to a launcher outside of the installation,
++	 * which executes bin/.NAME. realpath() would end at the launcher, so ask
++	 * the kernel for the running program and return bin/NAME beside it.
++	 */
++	ssize_t		len = readlink("/proc/self/exe", retpath, MAXPGPATH - 1);
++
++	if (len > 0 && len < MAXPGPATH - 1 && retpath[0] == '/')
++	{
++		char	   *base;
++
++		retpath[len] = '\0';
++		base = last_dir_separator(retpath) + 1;
++		if (base[0] == '.')
++		{
++			memmove(base, base + 1, strlen(base));
++			if (validate_exec(retpath) == 0)
++				return 0;
++		}
++	}
++#endif
++
+ 	/*
+ 	 * If argv0 contains a separator, then PATH wasn't used.
+ 	 */
