@@ -36,7 +36,9 @@ func result(t *testing.T, src string) (string, string) {
 		t.Fatal(err)
 	}
 	st := testState(dir + "/work")
-	vals, err := newLoader(st, dir).file(filepath.Join(dir, "t.star"), false)
+	l := newLoader(st, dir)
+	l.start = filepath.Join(dir, "t.star")
+	vals, err := l.file(l.start, false)
 	if err != nil {
 		return "", err.Error()
 	}
@@ -68,49 +70,68 @@ func (cs cases) errors(t *testing.T) {
 
 func TestSh(t *testing.T) {
 	cases{
-		{`r = sh_out('show "$@" $x -j"$n"', "a  b", "*", 3, x = "$y '", n = 4)`, `"[a  b][*][3][$y '][-j4]"`},
+		{`r = sh_out("show $l $x -j$n $none end", l = ["a  b", "*", 3, True], x = "$y '", n = 4, none = [])`, `"[a  b][*][3][true][$y '][-j4][end]"`},
 		{`r = sh_out("printf 'a\\n\\nb\\n\\n'")`, `"a\n\nb"`},
-		{`r = [sh_ok("true"), sh_ok("false"), sh_ok("none-such"), sh_ok("false; true"), sh_ok("test -f x && true")]`, `[True, False, False, False, False]`},
-		{`x = sh_result("echo a; sh -c 'echo b >&2; exit 3'; echo c")` + "\nr = [x.code, x.out, x.err]", `[3, "a\n", "b\n"]`},
+		{`r = [sh_ok("true"), sh_ok("false"), sh_ok("none-such"), sh_ok("false | cat")]`, `[True, False, False, False]`},
+		{`x = sh_result("sh -c 'echo a; echo b >&2; exit 3'")` + "\nr = [x.code, x.out, x.err]", `[3, "a\n", "b\n"]`},
 		{`r = sh_result("none-such").code`, `127`},
-		{"def f(): sh('yes')\nr = [sh_ok('t.f | head -n 1'), sh_out('if true; then t.f; fi | cat | head -n 1')]", `[True, "y"]`},
+		{"def f(): sh('yes')\nr = [sh_ok('f | head -n 1'), sh_out('f | cat | head -n 1')]", `[True, "y"]`},
 		{`r = [sh_result("true").code, sh_result("sh -c 'kill -9 $$'").code]`, `[0, 137]`},
 		// a script works on a copy of the state
-		{"sh('mkdir d; cd d; export A=1; touch f')\nr = [getenv('A', None), glob('**/*')]", `[None, ["d/f"]]`},
+		{"def f():\n  cd('d')\n  setenv(A = 1)\n  sh('touch f')\nmkdir('d')\nsh('f')\nr = [getenv('A', None), glob('**/*')]", `[None, ["d/f"]]`},
 		{"mkdir('d')\nsetenv(A = 'x')\ncd('d')\nsh('touch f$A')\nr = glob('*')", `["fx"]`},
-		{"setenv(A = 'x')\nunsetenv('A')\nr = sh_out('sh -c \"echo \\\\${A-unset}\"')", `"unset"`},
+		{"setenv(A = 'x')\nunsetenv('A')\nr = sh_out(\"sh -c 'echo ${A-unset}'\")", `"unset"`},
 		// programs do not get named arguments, also when the environment has this name
-		{"setenv(CC = 'old')\nr = sh_out(\"sh -c 'echo $CC ${x-unset}'; echo $CC $x\", CC = 'new', x = 1)", `"old unset\nnew 1"`},
-		{"r = sh_out(\"export x; sh -c 'echo $x'\", x = 1)", `"1"`},
-		{"r = sh_out('if $t; then echo yes; fi', t = True)", `"yes"`},
+		{"setenv(CC = 'old')\nr = sh_out(\"sh -c 'echo $CC ${x-unset} $0' $CC$x\", CC = 'new', x = 1)", `"old unset new1"`},
+		// $x is the name x of Starlark: in a function, in one inside of it, in a comprehension and at the top. An
+		// argument comes first, then the environment
+		{"def f(x):\n  y = ['a', 'b']\n  g = lambda z: sh_out('show $x $y $z $w')\n  return g(3)\nw = 4\nr = f(1)", `"[1][a][b][3][4]"`},
+		{"x = 1\nr = [sh_out('echo $x', x = 2), [sh_out('echo $x') for x in [3]], sh_out('echo $x')]", `["2", ["3"], "1"]`},
+		{"setenv(x = 'env')\ndef f(): return sh_out('echo $x')\ndef g(x): return sh_out('echo $x')\nr = [f(), g('arg')]", `["env", "arg"]`},
+		{"def f():\n  r = sh_out('echo $x', **{'x': 1})\n  return r\nr = f()", `"1"`},
+		{"def sh_out(a): return a\nr = sh_out('$x')", `"$x"`},
+		{"c = 1\ndef f(a, b = sh_out('echo $c'), *d, **e): return sh_out('echo $a $b $d') + e['k']\nr = f(0, 5, 2, 3, k = 'k') + f(0, k = '')", `"0 5 2 3k0 1"`},
 		// more than a pipe holds
-		{"r = len(sh_out('printf %s \"$x\" | cat | cat', x = 'ab' * 200000))", `400000`},
-		{"x = sh_result('printf %s \"$x\"; printf %s \"$x\" >&2', x = 'ab' * 200000)\nr = [len(x.out), len(x.err)]", `[400000, 400000]`},
+		{"r = len(sh_out('printf %s $x | cat | cat', x = 'ab' * 200000))", `400000`},
+		{"def f():\n  sh('printf %s $x')\n  sh('printf %s $x >&2')\nx = 'ab' * 200000\ny = sh_result('f')\nr = [len(y.out), len(y.err)]", `[400000, 400000]`},
 		// a command inside of rig, or the program
-		{"sh('mkdir a; command mkdir -p -m 755 a/b; command echo x > a/c')\nr = [glob('**', dirs = True), read('a/c')]", `[["a", "a/b"], "x\n"]`},
+		{"sh('mkdir a')\nsh('command mkdir -p -m 755 a/b')\nsh('command echo x > a/c')\nr = [glob('**', dirs = True), read('a/c')]", `[["a", "a/b"], "x\n"]`},
 	}.values(t)
 	cases{
 		{"\n\nsh('false')", "sh:1: false: exit code 1"},
-		{"sh('true\\nfalse')", "sh:2: false: exit code 1"},
+		{"sh('\\nfalse')", "sh:2: false: exit code 1"},
+		{"sh('a; b')", "sh:1: a second command: write a second sh()"},
+		{"sh('a\\nb')", "sh:2: a second command"},
+		{"sh_ok('a || b')", "after || stands a second command"},
+		{"sh('! a')", "write `not sh_ok()`"},
+		{"sh('if a; then b; fi')", "stand in Starlark"},
+		{"sh('a | for x in a b; do c; done')", "stand in Starlark"},
+		{"sh('cd /')", "write cd()"},
+		{"sh('export A=1')", "write setenv()"},
+		{"sh('A=1')", "Starlark has the variables"},
+		{"sh('')", "no command"},
+		{"sh('a $(b)')", "write x = sh_out() before it"},
+		{"sh('a > $(b)')", "write x = sh_out() before it"},
 		{"sh_out('false | cat')", "sh_out:1: false: exit code 1"},
 		{"sh_ok('echo $x')", "x is not set"},
 		{"sh_result('if')", "sh_result:1:"},
 		{"sh_ok('cp -s a b')", "-s wants an absolute path"},
 		{"sh_ok('cp -r /dev/null b')", "no plain file"},
-		{"def f(): sh(\"sh -c 'kill -PIPE $$'\")\nsh_ok('t.f')", "exit code 141"},
-		{"def f(): sh(\"sh -c 'kill -PIPE $$'\")\nsh_ok('t.f | cat')", "exit code 141"},
+		{"def f(): sh(\"sh -c 'kill -PIPE $$'\")\nsh_ok('f')", "exit code 141"},
+		{"def f(): sh(\"sh -c 'kill -PIPE $$'\")\nsh_ok('f | cat')", "exit code 141"},
 		{"sh('true', PPID = 1)", "PPID cannot be set"},
 		{"sh('none-such')", "none-such: exit code 127"},
-		{"sh('echo $x', x = [1])", `write "$@"`},
-		{"sh('echo $x', x = None)", "NoneType: want string"},
-		{"sh('echo', ['a'])", "sh(text, *list)"},
-		{"sh('\"$@\"')", "no command"},
+		{"sh('echo -$x', x = [1])", "x is a list, so it stands alone"},
+		{"sh('echo $x', x = None)", "$x is a NoneType, want string"},
+		{"sh('echo $x', x = [1, []])", "$x, item 1, is a list, want string"},
+		{"sh('echo', ['a'])", "only the text has no name"},
+		{"sh('$x', x = [])", "the list is empty: no command"},
+		{"def f():\n  sh('echo $x')\n  x = 1\nf()", "local variable x referenced before assignment"},
 		{"sh('$x /', x = 'cd')", "must stand in the text"},
 		{"sh('$x 1', x = 'exit')", "not in the shell"},
-		{"write('s.x', 'true')\nsh('chmod +x s.x; if ./s.x; then :; fi')", "a script without #!"},
+		{"write('s.x', 'true')\nsh('chmod +x s.x')\nsh_ok('./s.x')", "a script without #!"},
 		{"cd('')", "empty"},
 		{"stdin()", "stdin() without a pipe"},
-		{"sh('echo', *['a'], x = 1)", "may not follow *args"}, // so: sh(text, x = 1, *list)
 	}.errors(t)
 }
 
@@ -146,39 +167,53 @@ def configure(c, *args): return c.out + repr(args)
 def enter(dir):
     cd(dir)
     setenv(WHERE = dir)
-def says(): sh("echo said; echo more")
+def says(): return ["said", "more"]
 def many(): sh("seq 1 100000")
 def _private(): return "x"
 constant = 1
+tools = struct(up = upper)
 `
 
-const loadCore = "load('core.star', 'linklib')\n"
+const loadCore = "core = load_module(getenv('PWD') + '/../core.star')\n"
+
+// inPhase runs a text with the module core as a phase: sh takes only one pipe
+func inPhase(text string) string {
+	return loadCore + "def run(): sh_phase('p', '''" + text + "''', modules = dict(core = core))\n"
+}
 
 func TestCalls(t *testing.T) {
 	v := func(text, want string) struct{ src, want string } {
-		return struct{ src, want string }{loadCore + "r = sh_out('''" + text + "''')", want}
+		return struct{ src, want string }{inPhase(text) + "r = sh_out('run')", want}
 	}
 	cases{
 		v(`echo "$(core.linklib ncurses)"; core.linklib a`, `"libncurses.so\nliba.so"`),
 		v(`core.names 'a b' "" c`, `"n a b\nn \nn c"`),
 		v(`core.show a --undo --jobs=4 --no-strip -x -- --raw`, `"(\"a\", \"-x\", \"--raw\"){\"undo\": True, \"jobs\": \"4\", \"no_strip\": True}"`),
 		v(`x=--undo; core.show $x --k=$x`, `"(\"--undo\",){\"k\": \"--undo\"}"`),
-		v(`set -- --undo "a b"; core.show "$@"`, `"(\"a b\",){\"undo\": True}"`),
+		v(`l=(--undo "a b"); core.show $l`, `"(\"a b\",){\"undo\": True}"`),
 		v(`if core.yes; then echo y; fi; if core.no; then echo n; else echo e; fi; core.no || echo o; core.nothing`, `"y\ne\no"`),
 		// a pipe and $( )
 		v(`printf abc | core.upper | cat`, `"ABC"`),
 		v(`printf abc | core.upper_sh`, `"ABC"`),
-		v("core.upper <<E\nhere\nE", `"HERE"`),
+		v("echo here > f; core.upper < f", `"HERE"`),
 		v(`seq 1 100000 | core.ignore`, `"ignored"`),
 		v(`core.many | head -n 1`, `"1"`),
 		v(`x="$(core.says)"; echo "<$x>"`, `"<said\nmore>"`),
 		v(`core.says > f; cat f`, `"said\nmore"`),
 		v(`WHERE=0; mkdir d; core.enter d; echo "$WHERE"; [ -d d ] && echo same`, `"d\nsame"`),
 		v(`export WHERE=0; mkdir d; core.enter d | cat; echo "$WHERE"; x="$(core.enter d)"; echo "$WHERE"; WHERE=1 core.enter d; echo "$WHERE"`, `"0\n0\n0"`),
-		// the file itself, before it is complete
-		{"def me(): return 'mine'\nr = sh_out('t.me')", `"mine"`},
-		{"def me(): return 'mine'\nr = par(lambda x: sh_out('t.me | cat; echo $x', x = x), [1, 2])", `["mine\n1", "mine\n2"]`},
-		{loadCore + "set_build(struct(out = '/out'))\nr = sh_out('core.configure a')", `"/out(\"a\",)"`},
+		// sh() has the functions of the file with their plain names, also before the file is complete
+		{"def me(): return 'mine'\nr = sh_out('me')", `"mine"`},
+		{"def me(): return 'mine'\nr = par(lambda x: sh_out('me | cat') + str(x), [1, 2])", `["mine1", "mine2"]`},
+		{"load('core.star', 'configure')\nset_build(struct(out = '/out'))\nr = sh_out('configure a')", `"/out(\"a\",)"`},
+		{"load('core.star', up = 'upper')\ndef _twice(x): return x + x\nr = sh_out('_twice a | up')", `"AA"`},
+		{"load('core.star', 'tools')\nr = sh_out('echo a | tools.up')", `"A"`},
+		{"def f(x):\n  def g(y): return x + y\n  return sh_out('g 2')\nr = f('1')", `"12"`},
+		// before a command of rig, but not before `command`. A variable is no function
+		{"def basename(x): return 'mine'\nr = [sh_out('basename a/b'), sh_out('command basename a/b')]", `["mine", "b"]`},
+		{"def f():\n  basename = sh_out('basename a/b')\n  return basename\nr = f()", `"b"`},
+		{"def basename(): return 'mine'\ndef f(basename): return sh_out('basename a/b')\nr = f(basename)", `"b"`},
+		{"def gen(): return 1\nm = 'x'\nr = [sh_ok('gen.sh'), sh_ok('m.basename')]", `[False, False]`},
 	}.values(t)
 	// all else is a program. A script with #! is none on Windows
 	if runtime.GOOS != "windows" {
@@ -189,10 +224,10 @@ func TestCalls(t *testing.T) {
 		cases{{"mkdir('d')\nwrite('d/f', '')\nr = [glob('d\\\\*'), len(glob(getenv('PWD').replace('/', '\\\\') + '\\\\d\\\\*'))]", `[["d/f"], 1]`}}.values(t)
 	}
 	e := func(text, want string) struct{ src, want string } {
-		return struct{ src, want string }{loadCore + "sh('''" + text + "''')", want}
+		return struct{ src, want string }{inPhase(text) + "run()", want}
 	}
 	cases{
-		e("true\ncore.none", "sh:2: core.none: the module core has no none"),
+		e("true\ncore.none", "p:2: core.none: the module core has no none"),
 		e("core.none || true", "the module core has no none"),
 		e("core._private", "only for its own file"),
 		e("core.constant", "not a function"),
@@ -209,7 +244,19 @@ func TestCalls(t *testing.T) {
 		e("other.linklib a", "other.linklib a: exit code 127"),
 	}.errors(t)
 	// sh_ok does not hide a wrong name
-	cases{{loadCore + "sh_ok('core.none')", "has no none"}, {loadCore + "sh_ok('core.boom')", "boom"}}.errors(t)
+	const reach = "it must stand in the call"
+	cases{
+		{"def names(*a): pass\nt = 'names a'\nsh_ok(t)", reach},
+		{"load('core.star', 'says')\nscoped(sh_ok, 'says')", reach},
+		{"def names(): pass\ndef f(names): return sh_ok('names')\nf(1)", "no parameter can have the name"},
+		{"def _build(): pass\nm = struct(build = _build)\nsh_ok('m.build')", "m is made in this file: write the name of the function"},
+		{"load('core.star', kit_1 = 'tools')\nsh_ok('kit-1.up')", "the function is kit_1.up"},
+		{"def go_on(): pass\nsh_ok('go-on')", "the file has go_on"},
+		{"log = []\ndef show(): return log\nsh('show | cat')\nlog.append('x')", "frozen"},
+		{"def basename(p): return sh_out('basename $p')\nbasename('a/b')", "called recursively (a program with this name: `command basename`)"},
+		{loadCore + "def f(): sh_phase('p', 'm.go', modules = dict(m = struct(go = f)))\nf()", "`command m.go`"},
+	}.errors(t)
+	cases{{"load('core.star', 'tools')\nsh_ok('tools.none')", "has no none"}, {"load('core.star', 'boom')\nsh_ok('boom')", "boom"}}.errors(t)
 }
 
 // an inline phase: what stays, what ends with it, and what programs get
@@ -221,14 +268,16 @@ make = struct(make = struct(build = lambda c: c.out))
 c = struct(out = "/out")
 set_build(c)
 setenv(out = "/out", OLD = "1")
-def phase(text): sh_phase("p", text, modules = dict(core = core, make = make), vars = dict(src = "/src", njobs = 4, testsRun = True))
+def phase(text): sh_phase("p", text, modules = dict(core = core, make = make), vars = dict(src = "/src", njobs = 4, testsRun = True, flags = ["-a b", "--undo"]))
 `
 	cases{
 		{head + "phase('echo $out $src $njobs > f; if $testsRun; then echo t >> f; fi; core.configure >> f; make.build >> f')\nr = read('f')", `"/out /src 4\nt\n/out()\n/out\n"`},
 		{head + "phase('''sh -c 'echo $out ${src-no} ${njobs-no} ${testsRun-no}' > f''')\nr = read('f')", `"/out no no no\n"`},
-		{head + "mkdir('d')\nphase('cd d; export A=1; B=2; OLD=3; core.enter .; set -- x')\na = [glob('*', dirs = True), getenv('A'), getenv('B', None), getenv('OLD'), getenv('WHERE'), getenv('src', None)]\nphase('''show \"$@\" > f; echo ${B:-none} >> f''')\nr = a + [read('f')]", `[["d"], "1", None, "3", ".", None, "\nnone\n"]`},
+		{head + "phase('for f in $flags; do echo $f; done > f; core.configure $src >> f; g=($flags $src); echo $g >> f')\nr = read('f')", `"-a b\n--undo\n/out(\"/src\",)\n-a b --undo /src\n"`},
+		{head + "mkdir('d')\nphase('cd d; export A=1; B=2; OLD=3; core.enter .; L=(x)')\na = [glob('*', dirs = True), getenv('A'), getenv('B', None), getenv('OLD'), getenv('WHERE'), getenv('src', None)]\nr = a + [attempt(phase, 'echo $' + n).ok for n in ['A', 'B', 'L', 'OLD']]", `[["d"], "1", None, "3", ".", None, True, False, False, True]`},
 	}.values(t)
 	cases{
+		{head + "phase('echo x$flags')", "p:1: flags is a list"},
 		{head + "phase('true\\n\\nmake.biuld')", "p:3: make.biuld: the module make has no biuld"},
 		{head + "phase('echo $testRun')", "p:1: testRun is not set"},
 		{head + "setenv(src = 'x')\nphase('true')", "unsetenv it first"},
@@ -246,7 +295,7 @@ func TestLoad(t *testing.T) {
 		"pkg/sets.star": "def f(): setenv(X = 1)\nsetenv(X = 1)\n", "pkg/byload.star": "load('./sets.star', 'f')\n",
 		"pkg/phase.star": "def g(): pass\nsh_phase('p', 'export X=1')\n", "pkg/byphase.star": "load('./phase.star', 'g')\n",
 		"pkg/uses.star":    "load('./main.star', 'main')\n",
-		"pkg/dyn-drv.star": "def add(): return 'added'\n", "pkg/dash.star": "load('./dyn-drv.star', 'add')\ndef main(): sh('dyn_drv.add > out')\n",
+		"pkg/dyn-drv.star": "def add(): return 'added'\n", "pkg/dash.star": "load('./dyn-drv.star', 'add')\ndef main(): sh('add > out')\n",
 	})
 	run := func(file string) (string, error) {
 		os.Remove(dir + "/out")
@@ -305,15 +354,15 @@ func TestRecursion(t *testing.T) {
 		{"def f(x): return par(f, [x])\nf(1)", want},
 		{"def f(x): return par(g, [x])\ndef g(x): return par(f, [x])\nf(1)", want},
 		{"def f(x): return par(lambda y: g(y), [x])\ndef g(x): return f(x)\nf(1)", "called recursively"},
-		{"def f(): sh('t.f')\nf()", want},
-		{"def f(): sh('t.f | cat')\nf()", want},
-		{"def f(): sh('t.g | cat')\ndef g(): sh('echo a | t.f')\nf()", want},
-		{"def f(): sh_ok('t.f | cat')\nf()", want},
+		{"def f(): sh('f')\nf()", want},
+		{"def f(): sh('f | cat')\nf()", want},
+		{"def f(): sh('g | cat')\ndef g(): sh('echo a | f')\nf()", want},
+		{"def f(): sh_ok('f | cat')\nf()", want},
 	}.errors(t)
 	cases{
 		// the top of the file and a def in its first line are two functions
 		{"def f(x): return x\nr = par(f, [1, 2])", `[1, 2]`},
-		{"def f(x): return x\ndef g(x): return par(f, [x])\nr = [par(g, [1, 2]), par(f, [3]), sh_out('t.f a | cat; t.f b')]", `[[[1], [2]], [3], "a\nb"]`},
+		{"def f(x): return x\ndef g(x): return par(f, [x])\nr = [par(g, [1, 2]), par(f, [3]), sh_out('f a | cat')]", `[[[1], [2]], [3], "a"]`},
 	}.values(t)
 }
 
@@ -389,4 +438,22 @@ func serve(t *testing.T, h http.Handler) {
 		srv.Close()
 		os.RemoveAll(dir)
 	})
+}
+
+// Without the wait in program() some of these are "text file busy"
+func TestNewProgramIsBusy(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a file with #! is no program on Windows")
+	}
+	text := `
+def f(n):
+    p = "./p%d" % n
+    write(p, "#!%s\nexit 0\n" % which("sh"))
+    chmod("+x", p)
+    sh_out("$p")
+par(f, range(300), 32)
+`
+	if err := newLoader(testState(t.TempDir())).script("-c", &text); err != nil {
+		t.Error(err)
+	}
 }

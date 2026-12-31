@@ -35,6 +35,20 @@ func (s *state) abs(p string) string {
 	return strings.TrimSuffix(s.cwd, "/") + "/" + p
 }
 
+func (s *state) realpath(p string) (string, error) {
+	r, err := filepath.EvalSymlinks(s.abs(p))
+	return filepath.ToSlash(r), err
+}
+
+func (s *state) tempDir() (string, error) {
+	dir := s.env["TMPDIR"]
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	p, err := os.MkdirTemp(s.abs(dir), "rig-")
+	return filepath.ToSlash(p), err
+}
+
 // chdir is `cd`: as in a shell, `..` takes the last name away, also when that is a link
 func (s *state) chdir(p string) error {
 	if p == "" {
@@ -150,7 +164,7 @@ type context struct {
 	io     stdio
 	ld     *loader
 	build  starlark.Value       // what a function gets for its first parameter `c`
-	caller *starlark.Function   // the function that called par, for the modules of sh
+	caller *starlark.Function   // the function that called par, for beside() and load_module()
 	par    bool                 // this thread is a copy: changes of the build would be lost
 	above  []*starlark.Function // the functions that wait for this thread
 	byLoad bool                 // the top level of a loaded file runs

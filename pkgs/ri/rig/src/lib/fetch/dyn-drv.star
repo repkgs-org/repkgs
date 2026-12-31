@@ -2,12 +2,7 @@
 
 
 def add_drv(name, drv, refs):
-    return sh_out(
-        'printf %s "$json" | jig nix-store add-drv "$name".drv "$@"',
-        json=to_json(drv),
-        name=name,
-        *refs,
-    )
+    return sh_out("printf %s $json | jig nix-store add-drv $name.drv $refs", json=to_json(drv))
 
 
 # "sha512-<base64> sha1-…" (SRI, possibly several) -> the first
@@ -33,7 +28,7 @@ def fetchurls(rows):
             | h
         )
     made = from_json(
-        sh_out('printf %s "$json" | jig nix-store fetchurls', json=to_json(req))
+        sh_out("printf %s $json | jig nix-store fetchurls", json=to_json(req))
     )
     return [r | dict(drv=m["drv"], out=m["out"]) for r, m in zip(rows, made)]
 
@@ -63,7 +58,7 @@ def collect(name, layout, inputs, assemble):
     )
     path = add_drv(name, drv, [seed] + inputs)
     log("%s: %d entries, %d inputs -> %s" % (name, len(layout), len(inputs), path))
-    sh('jig nix-store submit "$path" out', path=path)
+    sh("jig nix-store submit $path out")
 
 
 def json_file(to, value):

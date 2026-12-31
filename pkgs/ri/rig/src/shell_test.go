@@ -72,9 +72,9 @@ func phaseIn(t *testing.T, l *loader, text string, vars map[string]string, mods 
 	th := l.thread()
 	c := ctxOf(th)
 	c.build = build
-	sh := &shell{t: th, name: "t", st: c.st, vars: map[string]string{}, io: c.io, mods: mods}
+	sh := &shell{t: th, name: "t", st: c.st, vars: map[string]value{}, io: c.io, mods: mods}
 	for k, v := range vars {
-		sh.vars[k] = v
+		sh.vars[k] = value{s: v}
 	}
 	null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
 	if err != nil {
@@ -211,10 +211,13 @@ func firstDiff(a, b string) string {
 	return "dash has more"
 }
 
-// a script with quotes does the same in rig and in dash
+// what rig and dash both have does the same: a list, ( ) and `replace` are only in rig
 func TestSameAsDash(t *testing.T) {
 	for name, text := range scripts(t, "same") {
-		t.Run(name, func(t *testing.T) { compare(t, text, text, nil, nil) })
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			compare(t, text, text, nil, nil)
+		})
 	}
 }
 
@@ -240,21 +243,17 @@ func TestRefuse(t *testing.T) {
 
 // a variable without quotes in rig is the same as one with quotes in dash
 func TestUnquoted(t *testing.T) {
-	expansion := regexp.MustCompile(`"[^"]*"|\$\(printf %s "\$v"\)|\$\{[a-z]+[:#%-]+[^}]*\}|\$[a-z@]+`)
-	inside := regexp.MustCompile(`([#%])(\$v)`)
+	expansion := regexp.MustCompile(`"[^"]*"|\$\(printf %s "\$v"\)|\$[a-z]+`)
 	for name, text := range scripts(t, "unquoted") {
-		doc := strings.Index(text, "cat <<E")
-		if doc < 0 {
-			doc = len(text)
-		}
-		quoted := expansion.ReplaceAllStringFunc(text[:doc], func(s string) string {
+		quoted := expansion.ReplaceAllStringFunc(text, func(s string) string {
 			if s[0] == '"' {
 				return s
 			}
-			return `"` + inside.ReplaceAllString(s, `$1"$2"`) + `"`
-		}) + text[doc:]
+			return `"` + s + `"`
+		})
 		for _, v := range []string{"", "a", "a b", " a ", "a\nb", "*", "?", "[a]", "'", `"`, "$v", "$(false)", `\`, `\*`, "`", "~", "#", ";", "&", "{a,b}", "é"} {
 			t.Run(fmt.Sprintf("%s/%q", name, v), func(t *testing.T) {
+				t.Parallel()
 				vars := map[string]string{"v": v}
 				compare(t, text, quoted, vars, vars)
 			})
@@ -343,7 +342,7 @@ func TestRandom(t *testing.T) {
 	good, device := 0, otherDevice(t) != ""
 	for seed := first; seed < first+n; seed++ {
 		g := &gen{Rand: rand.New(rand.NewSource(int64(seed)))}
-		text, v1, v2 := g.list(3), map[string]string(nil), map[string]string(nil)
+		text, v1, v2 := "x=ab; y=; i=0\n"+g.list(3), map[string]string(nil), map[string]string(nil)
 		s1, s2 := "", ""
 		switch seed % 4 {
 		case 1:
@@ -352,14 +351,16 @@ func TestRandom(t *testing.T) {
 				v1, v2 = map[string]string{"S": s1}, map[string]string{"S": s2}
 			}
 			text = g.links()
-		case 2:
-			text = g.join(text)
+		}
+		mine := text
+		if seed%4 == 2 {
+			mine = unquote(text) // so the check of needless quotes is right about them
 		}
 		d1, d2 := t.TempDir(), t.TempDir()
-		o1, e1 := inRig(t, d1, text, v1)
+		o1, e1 := inRig(t, d1, mine, v1)
 		if e1 != nil {
-			if seed%4 != 2 && strings.Contains(e1.Error(), "is not in") {
-				t.Fatalf("seed %d: %v\n%s", seed, e1, text)
+			if strings.Contains(e1.Error(), "is not in") {
+				t.Fatalf("seed %d: %v\n%s", seed, e1, mine)
 			}
 			continue
 		}
@@ -391,13 +392,21 @@ type gen struct {
 
 func (g *gen) pick(s ...string) string { return s[g.Intn(len(s))] }
 
-// join puts a \ and a line end at random places
-func (g *gen) join(s string) string {
-	for range 1 + g.Intn(2) {
-		i := g.Intn(len(s) + 1)
-		s = s[:i] + g.pick("\\\n", "\\\n\\\n", "\\\n ", " \\\n") + s[i:]
+// unquote takes the needless quotes away, one after the other: in "$x""y" one pair must stay
+func unquote(s string) string {
+	for i := 0; ; {
+		p := &parser{s: s}
+		l, err := p.parse()
+		if err != nil || i >= len(p.quotes) {
+			return s
+		}
+		q := p.quotes[i]
+		if t := withoutQuotes(s, q, dump(l)); t != "" {
+			s = t
+		} else {
+			i++
+		}
 	}
-	return s
 }
 
 // links are commands on a small tree where names lead to other names
@@ -519,14 +528,14 @@ func (g *gen) command(d int) string {
 			"echo "+g.word(d)+" > f", "echo "+g.word(d)+" > f", "test -f f")
 	}
 	return g.pick("true", "false", "x=$(false && true)$(echo a)", "export x=$(true; echo c)", "test -n \"$(false && true; echo a)\"",
-		"command false", "command -v true", "echo \"${x%?}\"", "echo \"${x#[!a]}\"",
+		"command false", "command -v true", "dirname \"/$x/b\"", "basename \"$x/a$y\" a",
 		"case \"$x\" in ?) echo one;; [éü]*) echo two;; *) echo more;; esac",
-		"echo "+g.word(d), "echo "+g.word(d)+" "+g.word(d), "x="+g.word(d), "[ "+g.word(d)+" = "+g.word(d)+" ]", "printf '%s,' "+g.word(d), "cd /", "echo \"$PWD\" >/dev/null", "x=1 sh -c 'echo \"$x\"'", "set -- "+g.word(d)+" b", "echo \"$@\"", "sh -c 'exit 3'")
+		"echo "+g.word(d), "echo "+g.word(d)+" "+g.word(d), "x="+g.word(d), "[ "+g.word(d)+" = "+g.word(d)+" ]", "printf '%s,' "+g.word(d), "cd /", "echo \"$PWD\" >/dev/null", "x=1 sh -c 'echo \"$x\"'", "sh -c 'exit 3'")
 }
 
 func (g *gen) word(d int) string {
 	if d > 0 && g.Intn(5) == 0 {
 		return `"$(` + g.list(d-1) + `)"`
 	}
-	return g.pick("a", "b", "'a b'", "é", "aü", `"${x:-}"`, `"${y:-a}"`, `""`, `a"${x:-b}"`, `"${x:-ab}"`, `"${i:-0}"`)
+	return g.pick("a", "b", "'a b'", "é", "aü", `"$x"`, `"$y"`, `""`, `a"$x"`, `"$x"b`, `"$i.c"`, `"*"`, `'$x'"$i"`, `"a"'b'`)
 }

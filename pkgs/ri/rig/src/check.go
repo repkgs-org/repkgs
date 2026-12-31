@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -18,7 +19,7 @@ import (
 
 // rig check: it runs nothing. It finds wrong syntax, names that nobody defines, names that a loaded file
 // does not have, fields that a struct of a loaded file or the build `c` does not have, and in shell text
-// the same faults and lower-case variables that nobody sets
+// the same faults, variables that nobody sets, a list where one word stands, and quotes that change nothing
 
 type checker struct {
 	path  []string
@@ -38,8 +39,9 @@ type starFile struct {
 	tree *syntax.File
 	err  error
 	// the names of its top level, and the fields of those that are a struct
-	names  map[string]bool
+	names  map[string]nameKind
 	fields map[string]map[string]bool
+	texts  []textFault
 }
 
 // buildFields has the fields of `c`, as builder/prepare.star makes it
@@ -94,7 +96,7 @@ func (k *checker) read(file string) *starFile {
 	if f := k.files[file]; f != nil {
 		return f
 	}
-	f := &starFile{names: map[string]bool{}, fields: map[string]map[string]bool{}}
+	f := &starFile{names: map[string]nameKind{}, fields: map[string]map[string]bool{}}
 	k.files[file] = f
 	src, err := os.ReadFile(file)
 	if err == nil {
@@ -103,17 +105,17 @@ func (k *checker) read(file string) *starFile {
 	if f.err = err; err != nil {
 		return f
 	}
+	_, f.texts = bindNames(f.tree)
+	for _, s := range f.tree.Stmts {
+		if _, ok := s.(*syntax.LoadStmt); !ok {
+			assigned(s, f.names)
+		}
+	}
 	syntax.Walk(f.tree, func(n syntax.Node) bool {
 		switch n := n.(type) {
-		case *syntax.DefStmt:
-			f.names[n.Name.Name] = true
+		case *syntax.DefStmt, *syntax.LambdaExpr, *syntax.Comprehension:
 			return false
-		case *syntax.LambdaExpr, *syntax.Comprehension:
-			return false
-		case *syntax.ForStmt:
-			bound(n.Vars, f.names)
 		case *syntax.AssignStmt:
-			bound(n.LHS, f.names)
 			if id, ok := n.LHS.(*syntax.Ident); ok {
 				if fields := structFields(n.RHS); fields != nil {
 					f.fields[id.Name] = fields
@@ -125,10 +127,10 @@ func (k *checker) read(file string) *starFile {
 	return f
 }
 
-func bound(e syntax.Expr, names map[string]bool) {
+func bound(e syntax.Expr, names map[string]nameKind) {
 	switch e := e.(type) {
 	case *syntax.Ident:
-		names[e.Name] = true
+		names[e.Name] = byValue
 	case *syntax.ParenExpr:
 		bound(e.X, names)
 	case *syntax.TupleExpr:
@@ -217,7 +219,11 @@ func (k *checker) module(file string) map[string]bool {
 	if fields := f.fields[shellName(file)]; fields != nil {
 		return fields
 	}
-	return f.names
+	names := map[string]bool{}
+	for n := range f.names {
+		names[n] = true
+	}
+	return names
 }
 
 func (k *checker) file(file string) {
@@ -237,9 +243,24 @@ func (k *checker) file(file string) {
 		}
 		return
 	}
-	mods := map[string]map[string]bool{}
-	if n := shellName(file); identRe.MatchString(n) {
-		mods[n] = k.module(file)
+	for _, x := range f.texts {
+		if x.err != nil {
+			k.report("%s", x.err.from(placeIn(x.call)))
+		} else {
+			k.report("%s: %s", x.pos, x.msg)
+		}
+	}
+	// what a phase writes, and what sh() has in its place. "": a struct of this file
+	here := map[string]string{}
+	for m, fields := range f.fields {
+		for x := range fields {
+			here[m+"."+x] = ""
+		}
+	}
+	for n, k := range f.names {
+		if k == byDef {
+			here[shellName(file)+"."+n] = n
+		}
 	}
 	// the names from load that are a struct
 	structs := map[string]map[string]bool{}
@@ -275,12 +296,20 @@ func (k *checker) file(file string) {
 				k.report("%v", g.err)
 				break
 			}
-			mods[shellName(p)] = k.module(p)
 			for i, from := range n.From {
-				if !g.names[from.Name] {
+				if g.names[from.Name] == 0 {
 					k.report("%s: %s has no %s", from.NamePos, name, from.Name)
-				} else if fields := g.fields[from.Name]; fields != nil {
-					structs[n.To[i].Name] = fields
+					continue
+				}
+				to := n.To[i].Name
+				here[shellName(p)+"."+from.Name] = to
+				if fields := g.fields[from.Name]; fields != nil {
+					structs[to] = fields
+					for x := range fields {
+						if from.Name == shellName(p) {
+							here[from.Name+"."+x] = to + "." + x
+						}
+					}
 				}
 			}
 		case *syntax.DefStmt:
@@ -308,26 +337,69 @@ func (k *checker) file(file string) {
 				k.report("%s: the build c has no %s", n.Name.NamePos, n.Name.Name)
 			}
 		case *syntax.CallExpr:
-			id, ok := n.Fn.(*syntax.Ident)
-			if !ok || len(n.Args) == 0 || !slices.Contains([]string{"sh", "sh_out", "sh_ok", "sh_result"}, id.Name) {
+			s, _, ok := shellCall(n)
+			if !ok || !ofRig(n.Fn.(*syntax.Ident)) {
 				break
 			}
-			s, line, ok := text(n.Args[0])
-			if !ok {
-				break
-			}
-			at := func(l int) string {
-				if line < 0 {
-					return id.NamePos.String()
+			mods := map[string]map[string]bool{}
+			for _, a := range n.Args {
+				if a, ok := a.(*syntax.BinaryExpr); ok && a.Op == syntax.EQ {
+					if m, ok := strings.CutPrefix(a.X.(*syntax.Ident).Name, commandMark); ok && structs[m] != nil {
+						mods[m] = structs[m]
+					}
 				}
-				return fmt.Sprintf("%s:%d", file, line+l-1)
 			}
-			vars, open := named(n.Args[1:])
-			vars["out"] = true
-			k.shell(s, at, mods, vars, open)
+			l := k.shell(s, placeIn(n), mods, true)
+			commandNames(l, func(w *word, name string) {
+				mod, fn, dotted := strings.Cut(name, ".")
+				mod = strings.ReplaceAll(mod, "-", "_")
+				right := mod + "." + strings.ReplaceAll(fn, "-", "_")
+				to, ok := here[right]
+				var msg string
+				switch {
+				case !dotted || !ok && mods[mod] == nil:
+					return
+				case mods[mod] != nil:
+					if strings.HasPrefix(name, mod+".") {
+						return // shell looks at these
+					}
+					msg = "write " + right
+				case to == "":
+					msg = fmt.Sprintf("%s is made in this file: write the name of the function", mod)
+				case to == right:
+					msg = fmt.Sprintf("%s has another value here", mod)
+				default:
+					msg = fmt.Sprintf("only a phase writes %s: here it is %s", right, to)
+				}
+				e := &shellError{text: s, pos: w.pos, end: w.end, msg: msg + " (a program with this name: `command " + name + "`)"}
+				k.report("%s", e.from(placeIn(n)))
+			})
 		}
 		return true
 	})
+}
+
+// ofRig: the file has no function or value of its own with this name
+func ofRig(id *syntax.Ident) bool {
+	b, ok := id.Binding.(*resolve.Binding)
+	return !ok || b.Scope == resolve.Predeclared || b.Scope == resolve.Universal
+}
+
+// placeIn gives the place in the file for a line of the text of a call
+func placeIn(n *syntax.CallExpr) func(int) string {
+	pos := n.Fn.(*syntax.Ident).NamePos
+	_, line, _ := shellCall(n)
+	return func(l int) string {
+		if line < 0 {
+			return pos.String()
+		}
+		return fmt.Sprintf("%s:%d", pos.Filename(), line+l-1)
+	}
+}
+
+// from is Error with another name for the place
+func (e *shellError) from(at func(int) string) string {
+	return at(lineAt(e.text, e.pos)) + ": " + e.msg + markAt(e.text, e.pos, e.end)
 }
 
 // loaded: the name comes from a load of the file
@@ -345,20 +417,29 @@ var (
 	dashedRe = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_-]*)$`)
 )
 
-// shell looks at one text. at gives the place of a line, open says that more variables can be there
-func (k *checker) shell(s string, at func(int) string, mods map[string]map[string]bool, vars map[string]bool, open bool) {
-	l, err := parseShell("text", s)
-	if err != nil {
+// shell looks at one text and gives its tree. at gives the place of a line, one says that it is of Starlark
+func (k *checker) shell(s string, at func(int) string, mods map[string]map[string]bool, one bool) *list {
+	fault := func(err error) {
 		var e *shellError
 		if errors.As(err, &e) {
-			k.report("%s: %s", at(e.line), e.msg)
+			k.report("%s", e.from(at))
 		} else {
 			k.report("%s: %v", at(1), err)
 		}
-		return
 	}
-	set := maps.Clone(vars)
-	maps.Copy(set, setIn(l))
+	l, err := parseShell("text", s)
+	if err != nil {
+		fault(err)
+		return nil
+	}
+	if one {
+		if err := onePipe("text", s, l); err != nil {
+			fault(err)
+		}
+	}
+	for _, e := range needless(s) {
+		fault(e)
+	}
 	walk(l, func(c *simple) {
 		if len(c.words) == 0 {
 			return
@@ -366,17 +447,61 @@ func (k *checker) shell(s string, at func(int) string, mods map[string]map[strin
 		name, _ := c.words[0].literal()
 		if m := dashedRe.FindStringSubmatch(name); m != nil {
 			if why := wrongCall(mods, m[1], m[2]); why != "" {
-				k.report("%s: %s", at(c.line), why)
+				fault(&shellError{text: s, pos: c.words[0].pos, end: c.words[0].end, msg: why})
 			}
 		}
 	})
-	if !open {
-		reads(l, func(w *word, name string) {
-			if lowerRe.MatchString(name) && !set[name] {
-				k.report("%s: nobody sets $%s", at(w.line), name)
+	return l
+}
+
+// kind of a variable: what `$x` can be. A name that is a word at one place and a list at another is both
+type kind int
+
+const (
+	oneWord kind = 1 << iota
+	manyWords
+)
+
+// variables looks at each $x of a phase. known has what the phase gets, env those of them in the environment
+func (k *checker) variables(s string, l *list, at func(int) string, known map[string]kind, env map[string]bool) {
+	kinds := maps.Clone(known)
+	for n, v := range setIn(l) {
+		kinds[n] |= v
+	}
+	fault := func(w *word, format string, a ...any) {
+		k.report("%s", (&shellError{text: s, pos: w.pos, end: w.end, msg: fmt.Sprintf(format, a...)}).from(at))
+	}
+	reads(l, func(w *word, name string) {
+		if kinds[name] == 0 && lowerRe.MatchString(name) {
+			fault(w, "nobody sets $%s", name)
+		}
+		if kinds[name] == manyWords && w.alone() == "" {
+			fault(w, "%s is a list, so it stands alone and without quotes: write $%s", name, name)
+		}
+	})
+	deep(l, func(l *list) {
+		each(l, func(c *simple) {
+			for _, a := range c.assigns {
+				name := &word{pos: a.pos, end: a.pos + len(a.name)}
+				switch {
+				case a.val != nil && kinds[a.val.alone()] == manyWords:
+					fault(a.val, "%s", listAsOne(a.name, a.val.alone(), c.export || len(c.words) > 0 || env[a.name]))
+				case a.isList && env[a.name]:
+					fault(name, "the environment has %s, and its values are one text: use another name for the list", a.name)
+				case a.val == nil && !a.isList && kinds[a.name] == manyWords:
+					fault(name, "export: %s is a list, and the environment has only one text for a name", a.name)
+				}
+			}
+		}, func(w *word, one bool) {
+			if one && w != nil && kinds[w.alone()] == manyWords {
+				fault(w, "%s is a list, and here stands one word", w.alone())
+			}
+		}, func(c *forCmd) {
+			if len(c.words) == 1 && kinds[c.words[0].alone()] == oneWord {
+				fault(c.words[0], "$%s is one word, so this `for` runs one time: use a list, as in for x in (a b)", c.words[0].alone())
 			}
 		})
-	}
+	})
 }
 
 // wrongCall says what is wrong with mod.fn. A name of no module is a program
@@ -395,83 +520,55 @@ func wrongCall(mods map[string]map[string]bool, mod, fn string) string {
 	return ""
 }
 
-// setIn has the variables that a text sets: x=y, export and for
-func setIn(l *list) map[string]bool {
-	out := map[string]bool{}
-	var in func(l *list)
-	command := func(c command) {
-		switch c := c.(type) {
-		case *simple:
-			if len(c.words) == 0 || c.export {
-				for _, a := range c.assigns {
-					if a.val != nil {
-						out[a.name] = true
-					}
+// setIn has the variables that a text sets: x=y, x=(y), export and for
+func setIn(l *list) map[string]kind {
+	out := map[string]kind{}
+	deep(l, func(l *list) {
+		each(l, func(c *simple) {
+			if len(c.words) > 0 && !c.export {
+				return
+			}
+			for _, a := range c.assigns {
+				if a.isList {
+					out[a.name] |= manyWords
+				} else if a.val != nil {
+					out[a.name] |= oneWord
 				}
 			}
-		case *ifCmd:
-			for i := range c.conds {
-				in(c.conds[i])
-				in(c.bodies[i])
-			}
-			in(c.other)
-		case *forCmd:
-			out[c.name] = true
-			in(c.body)
-		case *caseCmd:
-			for _, b := range c.bodies {
-				in(b)
-			}
-		}
-	}
-	in = func(l *list) {
-		if l == nil {
-			return
-		}
-		for _, a := range l.items {
-			for _, p := range a.pipes {
-				for _, c := range p.cmds {
-					command(c)
-				}
-			}
-		}
-		walkWords(l, func(w *word) { substitutions(w, in) })
-	}
-	in(l)
+		}, func(*word, bool) {}, func(c *forCmd) { out[c.name] |= oneWord })
+	})
 	return out
 }
 
-// substitutions calls f for each $( ) in a word
-func substitutions(w *word, f func(*list)) {
-	if w == nil {
-		return
-	}
-	for _, p := range w.parts {
-		if p.list != nil {
-			f(p.list)
-		}
-		substitutions(p.arg, f)
-	}
-}
-
-// reads calls f for each variable that a text reads. ${x:-y} asks if x is set, so it is no fault
-func reads(l *list, f func(w *word, name string)) {
-	var in func(w *word)
-	in = func(w *word) {
+// deep calls f for the list and for each $( ) in it
+func deep(l *list, f func(*list)) {
+	f(l)
+	walkWords(l, func(w *word) {
 		if w == nil {
 			return
 		}
 		for _, p := range w.parts {
-			if p.kind == pVar && p.op != '-' {
-				f(w, p.s)
-			}
 			if p.list != nil {
-				walkWords(p.list, in)
+				deep(p.list, f)
 			}
-			in(p.arg)
 		}
-	}
-	walkWords(l, in)
+	})
+}
+
+// reads calls f for each variable that a text reads
+func reads(l *list, f func(w *word, name string)) {
+	deep(l, func(l *list) {
+		walkWords(l, func(w *word) {
+			if w == nil {
+				return
+			}
+			for _, p := range w.parts {
+				if p.kind == pVar {
+					f(w, p.s)
+				}
+			}
+		})
+	})
 }
 
 // checkPackage is one entry of the JSON that nix/checks.nix writes
@@ -503,11 +600,17 @@ func (k *checker) phases(file string) error {
 			}
 			mods[strings.ReplaceAll(name, "-", "_")] = k.module(filepath.Clean(path))
 		}
-		vars := map[string]bool{}
+		vars, env := map[string]kind{}, map[string]bool{}
 		for _, n := range slices.Concat(phaseVars, p.Env) {
-			vars[n] = true
+			vars[n] = oneWord
 		}
-		type inline struct{ Name, Run string }
+		for _, n := range p.Env {
+			env[n] = true
+		}
+		type inline struct {
+			Name, Run string
+			Vars      map[string]any
+		}
 		var texts []inline
 		for _, raw := range p.Phases {
 			var name string
@@ -531,21 +634,45 @@ func (k *checker) phases(file string) error {
 			if l, err := parseShell("text", t.Run); err == nil {
 				walk(l, func(c *simple) {
 					for _, a := range c.assigns {
-						vars[a.name] = vars[a.name] || c.export
+						if c.export && a.val != nil {
+							vars[a.name], env[a.name] = oneWord, true
+						}
 					}
 				})
 			}
 		}
 		for _, t := range texts {
-			at := func(l int) string {
-				line := ""
-				if ls := strings.Split(t.Run, "\n"); l > 0 && l <= len(ls) {
-					line = ": " + short(strings.TrimSpace(ls[l-1]), 100)
-				}
-				return fmt.Sprintf("phase %s, line %d%s", t.Name, l, line)
-			}
+			at := func(l int) string { return fmt.Sprintf("phase %s, line %d", t.Name, l) }
 			one := &checker{}
-			one.shell(t.Run, at, mods, vars, false)
+			known := maps.Clone(vars)
+			for n, v := range t.Vars {
+				items, isList := v.([]any)
+				if !isList {
+					items = []any{v}
+				}
+				for _, x := range items {
+					switch f, isNumber := x.(float64); x.(type) {
+					case string, bool:
+					default:
+						if !isNumber || f != math.Trunc(f) {
+							one.report("phase %s: vars.%s is no string, int, bool, or a list of them", t.Name, n)
+						}
+					}
+				}
+				switch {
+				case !identRe.MatchString(n):
+					one.report("phase %s: vars has %q, which is no name", t.Name, n)
+				case known[n] != 0:
+					one.report("phase %s: vars has %s, and the phase has it already", t.Name, n)
+				case isList:
+					known[n] = manyWords
+				default:
+					known[n] = oneWord
+				}
+			}
+			if l := one.shell(t.Run, at, mods, false); l != nil {
+				one.variables(t.Run, l, at, known, env)
+			}
 			for _, f := range one.bad {
 				k.add(p.Package, p.Platform, f.msg)
 			}

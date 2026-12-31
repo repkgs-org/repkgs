@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -95,6 +96,9 @@ func TestSpecExamples(t *testing.T) {
 		}
 		ran++
 		t.Run(fmt.Sprintf("line-%d-%s", b.line, b.lang), func(t *testing.T) {
+			if b.info == "unix" && runtime.GOOS == "windows" {
+				t.Skip("a file with #! is no program on Windows")
+			}
 			dir := files(t, named)
 			switch b.lang {
 			case "python":
@@ -126,7 +130,7 @@ func TestSpecExamples(t *testing.T) {
 // specShell runs the lines without an error as one phase, in rig and in dash. A line with an error runs
 // after those that stand before it
 func specShell(t *testing.T, dir string, b block) {
-	vars := map[string]string{"src": "/src", "njobs": "4", "file": "my file.c", "empty": ""}
+	vars := map[string]string{"src": "/src", "njobs": "4", "file": "my file.c", "l": "ncurses"}
 	run := func(text string) (string, error) {
 		d := t.TempDir()
 		l := specLoader(d, dir)
@@ -234,7 +238,7 @@ func TestSpecCommands(t *testing.T) {
 			if o > 'Z' && o < 'a' {
 				continue
 			}
-			_, err := commands[n](&shell{st: testState(t.TempDir())}, []val{{"-" + string(o), true}})
+			_, err := commands[n](&shell{st: testState(t.TempDir())}, []val{{s: "-" + string(o), lit: true}})
 			has := err == nil || !strings.Contains(err.Error(), "is not in rig")
 			if has != strings.ContainsRune(listed, o) {
 				t.Errorf("%s -%c: rig has it: %v, the spec: %v", n, o, has, !has)

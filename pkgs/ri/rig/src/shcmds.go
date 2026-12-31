@@ -45,6 +45,8 @@ var commands map[string]func(sh *shell, args []val) (int, error)
 // shellBuiltin: these are also inside of dash, so `command NAME` means them and no program
 var shellBuiltin = map[string]bool{"echo": true, "printf": true, "test": true, "[": true, "true": true, "false": true, ":": true, "pwd": true}
 
+const rmOptions = "rRf"
+
 func init() {
 	files := func(f func(sh *shell, opts string, args []string) error, allowed string, long ...string) func(*shell, []val) (int, error) {
 		return func(sh *shell, args []val) (int, error) {
@@ -52,7 +54,7 @@ func init() {
 			if err != nil {
 				return -1, err
 			}
-			if len(rest) == 0 {
+			if len(rest) == 0 && !(allowed == rmOptions && has(opts, "f")) {
 				return -1, errors.New("want the name of a file")
 			}
 			for _, r := range rest {
@@ -78,13 +80,19 @@ func init() {
 			}
 			return cTest(sh, args[:len(args)-1])
 		},
-		"mkdir": files(cMkdir, "p"),
-		"rm":    files(cRm, "rRf"),
-		"mv":    files(cMv, "f"),
-		"ln":    files(cLn, "sfn"),
-		"cp":    files(cCp, "rRpaLPfsl", "--no-preserve=mode"),
-		"touch": cTouch,
-		"chmod": cChmod,
+		"dirname":  cDirname,
+		"basename": cBasename,
+		"readlink": cReadlink,
+		"realpath": cRealpath,
+		"mktemp":   cMktemp,
+		"replace":  cReplace,
+		"mkdir":    files(cMkdir, "p"),
+		"rm":       files(cRm, rmOptions),
+		"mv":       files(cMv, "f"),
+		"ln":       files(cLn, "sfn"),
+		"cp":       files(cCp, "rRpaLPfsl", "--no-preserve=mode"),
+		"touch":    cTouch,
+		"chmod":    cChmod,
 	}
 }
 
@@ -92,8 +100,8 @@ func init() {
 func fileOptions(args []val, allowed string, long []string) (opts string, rest []string, err error) {
 	open := true
 	for i, a := range args {
-		if len(a.s) < 2 || a.s[0] != '-' {
-			if a.s == "-" {
+		if len(a.s) < 2 || a.s[0] != '-' || a.name {
+			if a.s == "-" && !a.name {
 				return "", nil, errors.New("- as a file is not in rig")
 			}
 			open = false
@@ -324,7 +332,7 @@ func cPrintf(sh *shell, args []val) (int, error) {
 
 func cCat(sh *shell, args []val) (int, error) {
 	if len(args) == 0 {
-		args = []val{{"-", true}}
+		args = []val{{s: "-", lit: true}}
 	}
 	names := true
 	var bad error
@@ -339,7 +347,7 @@ func cCat(sh *shell, args []val) (int, error) {
 			return -1, fmt.Errorf("%s: no options, and before a name that starts with - write --", a.s)
 		}
 		f := sh.io.in.file()
-		if a.s != "-" || !names {
+		if a.s != "-" || !names || !a.lit {
 			var err error
 			if f, err = os.Open(sh.st.abs(a.s)); err != nil {
 				bad = errors.Join(bad, err)
@@ -378,6 +386,9 @@ func cTest(sh *shell, args []val) (int, error) {
 	for len(a) > 1 && a[0] == "!" && !(len(a) == 3 && compares[a[1]]) {
 		not, a = !not, a[1:]
 	}
+	if last := args[len(args)-min(1, len(args)):]; len(a) == 1 && last[0].lit && !last[0].name && testOps[a[0]] {
+		return -1, fmt.Errorf("%s has no word after it: an empty list gives no word", a[0])
+	}
 	r, err := testExpr(sh, a)
 	if err != nil {
 		return -1, err
@@ -387,6 +398,8 @@ func cTest(sh *shell, args []val) (int, error) {
 	}
 	return 1, nil
 }
+
+var testOps = map[string]bool{"-n": true, "-z": true, "-e": true, "-f": true, "-d": true, "-s": true, "-L": true, "-h": true, "-r": true, "-w": true, "-x": true}
 
 var compares = map[string]bool{"=": true, "!=": true, "-eq": true, "-ne": true, "-lt": true, "-le": true, "-gt": true, "-ge": true}
 
@@ -880,7 +893,7 @@ func (c *copier) keep(p string, fi fs.FileInfo) error {
 
 func cTouch(sh *shell, args []val) (int, error) {
 	now := time.Now()
-	if len(args) > 1 && args[0] == (val{"-d", true}) {
+	if len(args) > 1 && args[0] == (val{s: "-d", lit: true}) {
 		m := regexp.MustCompile(`^@([0-9]{1,12})(?:\.([0-9]{1,9}))?$`).FindStringSubmatch(args[1].s)
 		if m == nil {
 			return -1, errors.New("-d has only the form @SECONDS in rig")
@@ -919,7 +932,7 @@ var modeRe = regexp.MustCompile(`^[ugoa]*([-+=][rwxXst]*)+$`)
 
 func cChmod(sh *shell, args []val) (int, error) {
 	rec := false
-	for len(args) > 0 && args[0] == (val{"-R", true}) {
+	for len(args) > 0 && args[0] == (val{s: "-R", lit: true}) {
 		rec, args = true, args[1:]
 	}
 	if len(args) < 2 {
@@ -932,6 +945,9 @@ func cChmod(sh *shell, args []val) (int, error) {
 	_, names, err := fileOptions(args[1:], "", nil)
 	if err != nil {
 		return -1, err
+	}
+	if len(names) == 0 {
+		return -1, errors.New("want a mode and a file")
 	}
 	one := func(p string) error {
 		fi, err := os.Stat(p)
@@ -1063,4 +1079,159 @@ func parseMode(s string) (func(m uint32, dir bool) uint32, error) {
 		}
 		return m
 	}, nil
+}
+
+// slashless takes the / from the end, but not from a path of only /
+func slashless(p string) string {
+	if s := strings.TrimRight(p, "/"); s != "" {
+		return s
+	}
+	return p[:1]
+}
+
+func pathArg(args []val, most int) (string, error) {
+	switch {
+	case len(args) == 0 || len(args) > most:
+		return "", errors.New("want one path")
+	case args[0].s == "":
+		return "", errors.New("the path is empty")
+	case args[0].lit && args[0].s[0] == '-':
+		return "", fmt.Errorf("the option %s is not in rig (`command` starts the program)", args[0].s)
+	}
+	return slashless(args[0].s), nil
+}
+
+func afterDashes(args []val) []val {
+	if len(args) > 0 && args[0] == (val{s: "--", lit: true}) {
+		return args[1:]
+	}
+	return args
+}
+
+func cDirname(sh *shell, args []val) (int, error) {
+	args = afterDashes(args)
+	p, err := pathArg(args, 1)
+	if err != nil {
+		return -1, err
+	}
+	if i := strings.LastIndexByte(p, '/'); i < 0 {
+		p = "."
+	} else {
+		p = slashless(p[:i+1])
+	}
+	_, err = io.WriteString(sh.io.out, p+"\n")
+	return 0, err
+}
+
+func cBasename(sh *shell, args []val) (int, error) {
+	args = afterDashes(args)
+	p, err := pathArg(args, 2)
+	if err != nil {
+		return -1, err
+	}
+	if p != "/" {
+		p = p[strings.LastIndexByte(p, '/')+1:]
+	}
+	if len(args) == 2 && p != args[1].s {
+		p = strings.TrimSuffix(p, args[1].s)
+	}
+	_, err = io.WriteString(sh.io.out, p+"\n")
+	return 0, err
+}
+
+func cReadlink(sh *shell, args []val) (int, error) {
+	p, err := linkArg(args)
+	if err != nil {
+		return -1, err
+	}
+	to, err := os.Readlink(sh.st.abs(p))
+	if err != nil {
+		return 1, failure(err)
+	}
+	_, err = io.WriteString(sh.io.out, to+"\n")
+	return 0, err
+}
+
+func cRealpath(sh *shell, args []val) (int, error) {
+	p, err := linkArg(args)
+	if err != nil {
+		return -1, err
+	}
+	at, err := sh.st.realpath(p)
+	if err != nil {
+		return 1, failure(err)
+	}
+	_, err = io.WriteString(sh.io.out, at+"\n")
+	return 0, err
+}
+
+func linkArg(args []val) (string, error) {
+	_, names, err := fileOptions(args, "", nil)
+	if err == nil && (len(names) != 1 || names[0] == "") {
+		err = errors.New("want one path")
+	}
+	if err != nil {
+		return "", err
+	}
+	return names[0], nil
+}
+
+func cMktemp(sh *shell, args []val) (int, error) {
+	if len(args) != 1 || args[0].s != "-d" {
+		return -1, errors.New("only mktemp -d is in rig")
+	}
+	dir, err := sh.st.tempDir()
+	if err != nil {
+		return 1, failure(err)
+	}
+	_, err = io.WriteString(sh.io.out, dir+"\n")
+	return 0, err
+}
+
+// replace FILE OLD NEW: a patch that no longer fits must not pass without a word, as it does with sed
+func cReplace(sh *shell, args []val) (int, error) {
+	args = afterDashes(args)
+	if len(args) != 3 {
+		return -1, errors.New("want FILE OLD NEW")
+	}
+	name, old, to := args[0].s, args[1].s, args[2].s
+	if name == "" || old == "" {
+		return -1, errors.New("the name of the file or the old text is empty")
+	}
+	path, err := filepath.EvalSymlinks(sh.st.abs(name))
+	if err != nil {
+		return 1, failure(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 1, failure(err)
+	}
+	if !strings.Contains(string(b), old) {
+		return 1, failed("%s does not have the text %s", name, short(strconv.Quote(old), 300))
+	}
+	return 0, failure(writeAnew(path, strings.ReplaceAll(string(b), old, to)))
+}
+
+// writeAnew replaces a file that nobody can write to, and leaves its other names alone, as sed -i does
+func writeAnew(path, text string) error {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".rig-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.WriteString(text)
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err == nil {
+		err = os.Chmod(f.Name(), fi.Mode().Perm())
+	}
+	if err == nil {
+		err = rename(f.Name(), path)
+	}
+	return err
 }

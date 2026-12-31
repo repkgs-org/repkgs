@@ -1,4 +1,4 @@
-// rig runs the build scripts of repkgs: Starlark, with a small POSIX shell inside.
+// rig runs the build scripts of repkgs: Starlark, with a small command language inside.
 package main
 
 import (
@@ -20,11 +20,10 @@ type loader struct {
 	path    []string
 	globals starlark.StringDict
 	mods    map[string]*loaded
-	// what each file loads, by the name that shell text has for it. nil: two files with one name
-	loads map[string]map[string]starlark.StringDict
-	st    *state
-	start string              // the file that rig starts
-	host  starlark.StringDict // the module @host, for `rig tool`
+	tops    map[string]map[string]nameKind // the names at the top of each file
+	st      *state
+	start   string              // the file that rig starts
+	host    starlark.StringDict // the module @host, for `rig tool`
 }
 
 type loaded struct {
@@ -33,7 +32,7 @@ type loaded struct {
 }
 
 func newLoader(st *state, path ...string) *loader {
-	return &loader{path: path, globals: universe(), mods: map[string]*loaded{}, loads: map[string]map[string]starlark.StringDict{}, st: st}
+	return &loader{path: path, globals: universe(), mods: map[string]*loaded{}, tops: map[string]map[string]nameKind{}, st: st}
 }
 
 func (l *loader) find(from, name string) (string, error) {
@@ -73,17 +72,7 @@ func (l *loader) load(from, name string) (starlark.StringDict, error) {
 	if err != nil {
 		return nil, err
 	}
-	vals, err := l.file(p, true)
-	if err != nil {
-		return nil, err
-	}
-	mods := l.loads[from]
-	if mods == nil {
-		mods = map[string]starlark.StringDict{}
-		l.loads[from] = mods
-	}
-	mods[shellName(p)] = vals
-	return vals, nil
+	return l.file(p, true)
 }
 
 func (l *loader) file(p string, byLoad bool) (starlark.StringDict, error) {
@@ -103,25 +92,13 @@ func (l *loader) file(p string, byLoad bool) (starlark.StringDict, error) {
 	return vals, err
 }
 
-// modulesOf: the shell text of a function has its file and the files that this one loads
-func (l *loader) modulesOf(f *starlark.Function) map[string]module {
-	file := f.Position().Filename()
-	out := map[string]module{}
-	for n, vals := range l.loads[file] {
-		out[n] = moduleOf(n, dictModule(vals))
-	}
-	if n := shellName(file); identRe.MatchString(n) {
-		out[n] = moduleOf(n, dictModule(f.Globals()))
-	}
-	return out
-}
-
 // exec runs a file. byLoad: another file loads it, so its top level can change no state
 func (l *loader) exec(file, src string, byLoad bool) (starlark.StringDict, error) {
 	f, err := options.Parse(file, src, 0)
 	if err != nil {
 		return nil, err
 	}
+	l.tops[file], _ = bindNames(f)
 	prog, err := starlark.FileProgram(f, l.globals.Has)
 	if err != nil {
 		return nil, err

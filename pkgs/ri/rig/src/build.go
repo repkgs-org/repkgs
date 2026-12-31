@@ -320,8 +320,8 @@ func addBuild(def func(string, builtin)) {
 	def("stat", one("stat", bStat))
 	def("walk", one("walk", bWalk))
 	def("realpath", one("realpath", func(t *starlark.Thread, p string) (starlark.Value, error) {
-		r, err := filepath.EvalSymlinks(stateOf(t).abs(p))
-		return starlark.String(filepath.ToSlash(r)), err
+		r, err := stateOf(t).realpath(p)
+		return starlark.String(r), err
 	}))
 	def("cpu_count", func(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
 		return starlark.MakeInt(runtime.NumCPU()), starlark.UnpackArgs("cpu_count", args, kw)

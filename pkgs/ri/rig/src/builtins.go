@@ -346,6 +346,74 @@ func bAttempt(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw [
 	}), nil
 }
 
+// asFunctions: the commands of shell text that are functions too. For echo, cat, printf and pwd Starlark
+// has print, read, % and getenv
+var asFunctions = []string{"cp", "mv", "rm", "ln", "chmod", "touch", "replace", "test", "dirname", "basename", "readlink", "mktemp"}
+
+// bCommand: cp("-r", a, b) is `cp -r $a $b`. markOptions marks an option that stands as text in the
+// call. All else is a name, so a file -rf in a list does no harm
+func bCommand(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
+	name := b.Name()
+	if len(kw) > 0 {
+		return nil, fmt.Errorf("%s: no argument has a name", name)
+	}
+	var words []val
+	option := func(v starlark.Value) bool {
+		s, _ := starlark.AsString(v)
+		s, ok := strings.CutPrefix(s, optionMark)
+		if ok {
+			words = append(words, val{s: s, lit: true})
+		}
+		return ok
+	}
+	for i, a := range args {
+		if option(a) {
+			continue
+		}
+		if l, ok := a.(*starlark.List); ok {
+			for n := range l.Len() {
+				if s, err := scalar(l.Index(n)); err == nil {
+					words = append(words, val{s: s, name: true})
+				} else if !option(l.Index(n)) {
+					return nil, fmt.Errorf("%s: argument %d, item %d, is %w", name, i+1, n, err)
+				}
+			}
+			continue
+		}
+		if _, ok := a.(starlark.Int); ok && name == "chmod" {
+			return nil, errors.New("chmod: a mode is text, as in \"644\": an int is written with the digits of ten")
+		}
+		v, err := valueOf(fmt.Sprintf("argument %d", i+1), a)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %s", name, strings.TrimPrefix(err.Error(), "$"))
+		}
+		if !v.isList {
+			words = append(words, val{s: v.s, name: true})
+		}
+		for _, w := range v.items {
+			words = append(words, val{s: w.s, name: true})
+		}
+	}
+	c := ctxOf(t)
+	var code int
+	out, err := readAll(func(w *os.File) (err error) {
+		io := c.io
+		io.out = w
+		code, err = commands[name](&shell{t: t, st: c.st, io: io}, words)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	switch name {
+	case "test":
+		return starlark.Bool(code == 0), nil
+	case "dirname", "basename", "readlink", "mktemp":
+		return starlark.String(strings.TrimSuffix(out, "\n")), nil
+	}
+	return none, nil
+}
+
 func universe() starlark.StringDict {
 	u := starlark.StringDict{"struct": starlark.NewBuiltin("struct", starlarkstruct.Make)}
 	def := func(name string, f builtin) { u[name] = starlark.NewBuiltin(name, f) }
@@ -371,6 +439,15 @@ func universe() starlark.StringDict {
 	def("par", bPar)
 	def("attempt", bAttempt)
 	def("closure", bClosure)
+	def("when", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
+		if len(args) < 2 || len(kw) > 0 {
+			return nil, errors.New("when: want a condition and one item or more")
+		}
+		if !args[0].Truth() {
+			return starlark.NewList(nil), nil
+		}
+		return starlark.NewList(slices.Clone(args[1:])), nil
+	})
 	addBuild(def)
 	def("cd", one("cd", func(t *starlark.Thread, p string) (starlark.Value, error) {
 		st, err := changing(t)
@@ -501,6 +578,9 @@ func universe() starlark.StringDict {
 	def("mkdir", one("mkdir", func(t *starlark.Thread, p string) (starlark.Value, error) {
 		return none, os.MkdirAll(stateOf(t).abs(p), 0o755)
 	}))
+	for _, name := range asFunctions {
+		def(name, bCommand)
+	}
 	def("log", one("log", func(t *starlark.Thread, s string) (starlark.Value, error) {
 		fmt.Fprintln(ctxOf(t).io.err, s)
 		return none, nil

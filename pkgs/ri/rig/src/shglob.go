@@ -80,18 +80,9 @@ func (p pattern) check() error {
 }
 
 // checkValue: ? and [ ] want characters, and only UTF-8 says where one ends
-// part: the pattern takes a part of s away, and must not cut a character
-func (p pattern) checkValue(s string, part bool) error {
+func (p pattern) checkValue(s string) error {
 	if utf8.ValidString(s) && utf8.ValidString(p.String()) {
 		return nil
-	}
-	bad := part && !utf8.ValidString(p.String())
-	for i, r := range s {
-		_, n := utf8.DecodeRuneInString(s[i:])
-		bad = bad || part && r == utf8.RuneError && n == 1 && !utf8.RuneStart(s[i])
-	}
-	if bad {
-		return fmt.Errorf("the pattern %s with %q, which is not UTF-8", p, s)
 	}
 	for i, c := range p {
 		if c.sp && (c.b == '?' || c.b == '[' && p.bracket(i) > 0) {
@@ -194,7 +185,7 @@ func (p pattern) files(st *state) ([]string, error) {
 				if e.Name()[0] == '.' && part[0].b != '.' {
 					continue
 				}
-				if err := part.checkValue(e.Name(), false); err != nil {
+				if err := part.checkValue(e.Name()); err != nil {
 					return nil, err
 				}
 				if !part.match(e.Name()) {

@@ -1,2 +1,2 @@
-# want: 2: ${x##
+# want: write $(basename $x)
 x=1; echo "${x##*/}"

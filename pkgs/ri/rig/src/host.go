@@ -6,8 +6,6 @@ import (
 	"maps"
 	"math"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -44,17 +42,6 @@ func host() starlark.StringDict {
 		}
 		return nil, fmt.Errorf("parse_time: %q is no date", s)
 	}))
-	def("temp_dir", func(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
-		if err := starlark.UnpackArgs("temp_dir", args, kw); err != nil {
-			return nil, err
-		}
-		dir := stateOf(t).env["TMPDIR"]
-		if dir == "" {
-			dir = os.TempDir()
-		}
-		p, err := os.MkdirTemp(dir, "rig-")
-		return starlark.String(filepath.ToSlash(p)), err
-	})
 	def("http_get", func(t *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
 		var url string
 		headers := &starlark.Dict{}
