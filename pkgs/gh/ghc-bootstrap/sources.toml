@@ -8,12 +8,12 @@ allow = "==9.12.*"
 [[source]]
 key = "x86_64-linux"
 url = "https://downloads.haskell.org/~ghc/{version}/ghc-{version}-x86_64-deb12-linux.tar.xz"
-hash = "sha256-CiRLfu+lNf9RIJ7NSz9ho1cz0m8pPA7DGpE08peh0DU="
+hash = "sha256-zfxrdiHEpnbM9qj/OD613or56KEeyPw91B/52IChBIQ="
 
 [[source]]
 key = "aarch64-linux"
 url = "https://downloads.haskell.org/~ghc/{version}/ghc-{version}-aarch64-deb12-linux.tar.xz"
-hash = "sha256-HQs61CKq9/z0rhvOpxK+N2iwudhDsUUmfawESxgJC0Q="
+hash = "sha256-D7ZmM8D1OPVfnU3hooXICoRksMz1QOu3fubbuMVFDw0="
 
 [[source]]
 key = "riscv64-linux"
@@ -22,4 +22,4 @@ url = "https://snapshot.debian.org/archive/debian/20260317T082636Z/pool/main/g/g
 hash = "sha256-2pm3qHjvJYPtWbn2i2TJdg+AlHo14TTeOjU6KR2Dn/k="
 
 [pin]
-version = "9.12.4"
+version = "9.12.5"

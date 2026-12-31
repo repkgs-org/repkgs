@@ -22,7 +22,7 @@
 "atomic-counter" = { cabal = "sha256-UcAXjHJ+9MzWlFFMCkQ2nrhZOug93kK8X7XInVtMYLU=", rev = "0", src = "sha256-sQHo3txm2gUaFgIih9mwXC3LL1T5c/sJKYs0hs1j7C8=", version = "0.1.2.4" }
 "attoparsec" = { cabal = "sha256-NRKdCrF0HwAPGn0vyDlUSRnub7uPLW5/CmKcQfkQNfM=", rev = "6", src = "sha256-PzN/5YYkVl3hJCb2B8I+YMewnIa04638gnyhiMmXnmw=", version = "0.14.4" }
 "attoparsec-aeson" = { cabal = "sha256-CJSPRbiSxXWNLELiL+L71BpPbcOV+wpDwr9Fih8pVzY=", rev = "1", src = "sha256-/pssI6Fv4f+PQcMplAzMyArKesap6jFPenfPFC2Pnt0=", version = "2.2.2.0" }
-"base" = { cabal = "sha256-S1YkCRbEIaF3yBE1GOFMxCQ8rjuBU+ml2FtjfVZYo1I=", rev = "0", src = "sha256-oEV7IDdpOC6stHtX0SkviUuj2adbTTWHrJvZP1opOWk=", version = "4.21.2.0" }
+"base" = { cabal = "sha256-mTbVSZ9QEt2B4Pgc+m2qiypBB1VMnbsvwbY4dtVInjM=", rev = "0", src = "sha256-dR91Jqo7crJrmtfobK4MjE5wdVbRWLkRqeCkkigpHso=", version = "4.21.3.0" }
 "base-compat" = { cabal = "sha256-pNMiYDRJ5aQiJenfzSNke0uaBQiTmJp//dwLMzUe13U=", rev = "0", src = "sha256-WapJ13eaIKgIkkaQWDZTwr37DlS1Fi34DfWoFjKCRTE=", version = "0.15.0" }
 "base-orphans" = { cabal = "sha256-AB8rMJS3obAOn9XcxRmmK4sUehdUv1UPpCYB/4aOK2U=", rev = "0", src = "sha256-CMwoOjE1D3vSiypdMa9pPuM38lk9PnIimZty3UlUxys=", version = "0.9.4" }
 "base16" = { cabal = "sha256-TdNBIoFo8s3gOVTdchde5yagcT4iAPbHtz9M2NIgc3c=", rev = "4", src = "sha256-hjZjZJELeGCWd4F88/mHvxaQ4fdbugS8kaXtmT1hnN4=", version = "1.0" }
@@ -98,8 +98,8 @@
 "filepattern" = { cabal = "sha256-NywXM9g7kAResp2p8BD+15v++Hcc5l6xJqHYPsxUqaI=", rev = "0", src = "sha256-zERdQ56i9lysdgTTV4qiw6YuWpHcmJ9M5bM5DbnlljY=", version = "0.1.3" }
 "flatparse" = { cabal = "sha256-/jiOWIVTIBCMnO4ns/7j9NNPeRPy7x4PQNOdJuTSg84=", rev = "0", src = "sha256-GuIsmHeOTYPz/uaFNdQvjOBiYBAsZ1fHkokL4jSot+g=", version = "0.5.6.1" }
 "ghc-bignum" = { cabal = "sha256-vSBArUOxOb2Wa/dk4kCks/Q1t538EdA0LezWGTKBgUI=", rev = "0", src = "sha256-v0BLkwQNR9MP0DL4VPaO62xyyRL7SiDEFTRhFSLVkGE=", version = "1.3" }
-"ghc-boot-th" = { cabal = "sha256-Z00cASG4mhibriTDAeiWt7acdXDjT2N7m0yl1Fh+Oa4=", rev = "0", src = "sha256-oFQS+UegUphw1yjY9r2/VJxKXcpIGbUYEW7cTi+93pI=", version = "9.12.4" }
-"ghc-internal" = { cabal = "sha256-hBxMWCj+GP7pY/pyjBo3iXhksvZWO/mEknLoALHlwjM=", rev = "0", src = "sha256-Bv6sWtyYdavDqA6s7r+sv/bsCCU3lL/LpRdYcizeoJY=", version = "9.1204.0" }
+"ghc-boot-th" = { cabal = "sha256-4ItuVTsNmTFkegAT3m1xDqr12TdReUf/grYIC0t7BbU=", rev = "0", src = "sha256-xU/Vvr7/0b+YSdGJP9+7f2ugBJ54v2Ynt0Qc3VdGNUc=", version = "9.12.5" }
+"ghc-internal" = { cabal = "sha256-tkAVaTp0+FLkKpQBU2WvnYJKqAOaOlxnzzE6V5FKOyA=", rev = "0", src = "sha256-dRpreaDhF5Z8ORjKvAev80Py33+9TH9O00dqAwfel58=", version = "9.1205.0" }
 "ghc-prim" = { cabal = "sha256-6oIms56qRv3TH1WhO9iwk3QUFGFC53Mrk7S7ck1veoQ=", rev = "0", src = "sha256-zvJcYzTyTwsWdTowj8tXCLxUT0uKs0icQuhblk5ry2M=", version = "0.13.0" }
 "gridtables" = { cabal = "sha256-+bv7CpxsT8JB5XxkJbQabS/BC18aN67geKQNnlxioJE=", rev = "0", src = "sha256-6TyYI+mLiC3eggN+aAKcUZzY77TGBMU7PhSWd3stUjM=", version = "0.1.1.1" }
 "hackage-security" = { cabal = "sha256-PmXJehdbi/AEIT2cCYA5dSxGzGFu1+5JyYetARqwEEI=", rev = "0", src = "sha256-BeGC4aCWgTje3pnk6W7TxHygBW76sBGM40KI4VMSk9E=", version = "0.6.4.0" }
