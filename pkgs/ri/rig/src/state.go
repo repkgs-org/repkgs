@@ -26,6 +26,9 @@ func (s *state) clone() *state { return &state{s.cwd, maps.Clone(s.env)} }
 
 // abs does not clean the path: `a/..` is not `.` when a is a link, and `a/` says that a is a directory
 func (s *state) abs(p string) string {
+	if p == "/dev/null" {
+		return os.DevNull // Windows has another name for it
+	}
 	if filepath.IsAbs(p) {
 		return p
 	}

@@ -551,7 +551,7 @@ func cMv(sh *shell, opts string, args []string) error {
 		if fi, err := os.Lstat(dst); !sameFile && leadsTo(src, dst) {
 			// a link may go over an other name of its file
 			at, e := filepath.EvalSymlinks(src)
-			_, more := inodeOf(fi)
+			_, more := inodeOf(dst, fi)
 			sameFile = err != nil || e != nil || !more || samePath(at, dst)
 		}
 		if sameFile {
@@ -603,7 +603,7 @@ func cLn(sh *shell, opts string, args []string) error {
 			}
 			// a link to dst in place of dst: its content would be lost. ln looks for s from the
 			// current directory, also with -s
-			_, more := inodeOf(fi)
+			_, more := inodeOf(dst, fi)
 			at, stat := sh.st.abs(s), os.Stat
 			if !has(opts, "s") {
 				stat = os.Lstat
@@ -802,13 +802,13 @@ func (c *copier) copy(src, dst string) (err error) {
 		}
 		copyOwner(dst, fi)
 		return setLinkTime(dst, fi.ModTime())
-	case !mode.IsRegular() && (c.rec || src != "/dev/null"):
+	case !mode.IsRegular() && (c.rec || src != os.DevNull):
 		return limit("%s: no plain file", src)
 	}
 	if at, err := os.Stat(dst); err == nil && at.IsDir() {
 		return fmt.Errorf("%s: leads to a directory", dst)
 	}
-	if id, more := inodeOf(fi); c.links != nil {
+	if id, more := inodeOf(src, fi); c.links != nil {
 		if first := c.links[id]; first != "" {
 			if oerr == nil {
 				if err := os.Remove(dst); err != nil {
@@ -826,7 +826,7 @@ func (c *copier) copy(src, dst string) (err error) {
 	}
 	if at, err := os.Stat(dst); err == nil && c.links != nil {
 		// the other names of dst keep their content
-		if _, more := inodeOf(at); more {
+		if _, more := inodeOf(dst, at); more {
 			if err := os.Remove(dst); err != nil {
 				return err
 			}
