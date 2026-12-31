@@ -5,8 +5,8 @@ allow = "==11.*"
 [[source]]
 key = "default"
 url = "https://registry.npmjs.org/pnpm/-/pnpm-{version}.tgz"
-hash = "sha256-RS5O+RnZmAcnPUtTUvvDKWEE1BQv4SGRiaOqeDaQHNk="
+hash = "sha256-Swro+fQEhCSAbazbky/sOd+0weq7+X7g3zVOv5Ksd6Q="
 
 [pin]
-version = "11.29.1"
-date = "2026-12-10"
+version = "11.29.2"
+date = "2026-12-30"
