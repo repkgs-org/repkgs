@@ -17,7 +17,10 @@ package {
     # The bundled copy would age with the package and needs a zic that cross cannot run
     system_tzdata = "/usr/share/zoneinfo";
   };
-  patches = [ ./tzdir-etc-zoneinfo.patch ];
+  patches = [
+    ./tzdir-etc-zoneinfo.patch
+    ./launcher-exec-path.patch
+  ];
   buildDependencies = [
     buildPkgs.bison
     buildPkgs.flex
@@ -54,5 +57,5 @@ package {
       '';
     }
   ];
-  tests.run = false; # initdb refuses uid 0 in the sandbox
+  tests.run = false; # initdb refuses uid 0 in the sandbox. tests/postgresql.nix runs it as another uid
 }
