@@ -4,6 +4,7 @@ use fetch/bun.nu [lock-entries]
 use fetch/gems.nu [checksums]
 use fetch/npm.nu [remote-entries relock]
 use fetch/go.nu [proxy-case]
+use fetch/hex.nu [rebar-lock]
 use fetch/pnpm.nu [locked-packages]
 use pep508.nu
 use fetch/pypi.nu [runtime-closure]
@@ -53,6 +54,15 @@ snapshots:
 "
 assert "pnpm: one document" ((locked-packages $pnpm_lock).id == ["a@1.0.0"])
 assert "pnpm: two documents" ((locked-packages $"($pnpm_env)---\n($pnpm_lock)").id == ["a@1.0.0" "@o/plugin@7.0.0" "plugin-linux@7.0.1"])
+
+# rebar.lock: long entries wrap, hashes are keyed by the app and not by the hex package
+let rebar_pkg = "{<<\"uuid\">>,\n  {pkg,<<\"uuid_erl\">>,\n       <<\"2.0.0\">>},\n  0}"
+let rebar_ext = $"{pkg_hash_ext,[\n {<<\"uuid\">>, <<\"($aa | str uppercase)\">>}]}"
+def rebar-error [text: string]: nothing -> string { try { rebar-lock $text; "" } catch {|e| $e.msg } }
+assert "rebar: package" ((rebar-lock $"[($rebar_pkg)]($rebar_ext)") == [{name: uuid_erl, version: "2.0.0", sha256: $aa}])
+assert "rebar: nothing locked" ((rebar-lock "[].\n") | is-empty)
+assert "rebar: git entry" (rebar-error $"[($rebar_pkg),\n {<<\"dep\">>,\n  {git_subdir,\"https://e.org\"},0}]($rebar_ext)" | str ends-with "non-hex entries: dep")
+assert "rebar: no hash" (rebar-error $"[($rebar_pkg)]" | str ends-with "for: uuid_erl")
 
 # go proxy escapes upper case in versions too
 assert "go: proxy-case version" ((proxy-case "v1.0.0-RC1") == "v1.0.0-!r!c1")
