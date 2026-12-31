@@ -44,9 +44,16 @@ let
 
   # the builder modules every script imports: one string for the set
   preludeCommon = "use ${tree}/core.nu *\nuse ${tree}/prepare.nu\nuse ${tree}/finish.nu\nuse ${tree}/implant.nu";
+  # without fetch/ and its pep508.nu: only nix/fetch.nix runs them, an edit there must not rebuild the set
   tree = builtins.path {
     path = ../builder;
     name = "build";
+    filter =
+      p: _:
+      !elem (baseNameOf p) [
+        "fetch"
+        "pep508.nu"
+      ];
   };
   reserved = [
     "name"

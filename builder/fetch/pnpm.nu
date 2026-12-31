@@ -7,12 +7,21 @@
 use dyn-drv.nu
 use npm-registry.nu [split-id tarball-url]
 
-def main []: nothing -> nothing {
-  let lock_file = ([$env.source $env.root pnpm-lock.yaml] | path join)
-  let lock = (open --raw $lock_file | from yaml)
-  let v = ($lock.lockfileVersion? | default "0" | into string)
+# pnpm 11 can write two documents. The last one is the project's lock. Of the first one `pnpm install`
+# needs only the configDependencies and their optionalDependencies, the rest locks pnpm itself.
+export def locked-packages [text: string]: nothing -> table<id: string, val: any> {
+  let docs = ([{}] | append ($text | from yaml) | last 2)
+  let v = ($docs.1.lockfileVersion? | default "0" | into string)
   if not ($v | str starts-with "9.") { error make {msg: $"pnpmDeps: pnpm-lock.yaml version ($v), only 9.x is supported \(pnpm >= 9)"} }
-  let pkgs = ($lock.packages? | default {} | transpose id val)
+  let config = ($docs.0.importers?."."?.configDependencies? | default {} | items {|name, dep| $"($name)@($dep.version)" })
+  let optional = ($docs.0.snapshots? | default {} | transpose id val | where id in $config
+    | each {|s| $s.val.optionalDependencies? | default {} | items {|name, version| $"($name)@($version)" } } | flatten)
+  let extra = ($docs.0.packages? | default {} | transpose id val | where id in ($config ++ $optional))
+  $docs.1.packages? | default {} | transpose id val | append $extra
+}
+
+def main []: nothing -> nothing {
+  let pkgs = (locked-packages (open --raw ([$env.source $env.root pnpm-lock.yaml] | path join)))
   let foreign = ($pkgs | where { $in.val.resolution?.integrity? == null })
   if ($foreign | is-not-empty) { error make {msg: $"pnpmDeps: no integrity \(git/file/directory resolution) for: ($foreign | get id | str join ', ')"} }
   let fetched = ($pkgs | each {|p|

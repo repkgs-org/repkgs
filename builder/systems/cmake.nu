@@ -51,15 +51,16 @@ export def configure []: nothing -> nothing {
     # Darwin.cmake finds usr/ and the frameworks from this
     {CMAKE_OSX_SYSROOT: $c.platform.sysroot}
   } else { {} }) | merge (if ($c.platform.emulator | is-empty) { {} } else { {CMAKE_CROSSCOMPILING_EMULATOR: ($c.platform.emulator | str join ";")} }) | merge $o.defs)
+  let args = (($defs | items {|k, v| $"-D($k)=(render $v)" }) ++ $o.flags)
   let srcdir = (project-dir cmake)
   # build cache: CMakeCache.txt's INTERNAL entries (check_*, try_compile, pkg_check_modules) become
   # the next same-key build's initial cache. The key pins sources, flags, dependencies and prefix,
   # so they are carried whole, paths included
-  let key = (build-cache key cmake (files $"($srcdir)/**/{CMakeLists.txt,*.cmake}"))
+  let key = (build-cache key cmake (files $"($srcdir)/**/{CMakeLists.txt,*.cmake}") [$o.generator ...$args])
   let init = $"($c.build)/probe-init.cmake"
   let had = (build-cache restore $key $init)
   note cmake-probes (if $had { "restored" } else { "cold" })
-  x cmake -S $srcdir -B . -G $o.generator ...(if $had { [-C $init] } else { [] }) ...($defs | items {|k, v| $"-D($k)=(render $v)" }) ...$o.flags
+  x cmake -S $srcdir -B . -G $o.generator ...(if $had { [-C $init] } else { [] }) ...$args
   if not $had {
     internal-entries (open --raw CMakeCache.txt)
       # not cmake's own: those follow from our -D flags and toolchain file
