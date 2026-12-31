@@ -1,6 +1,8 @@
 load("../build-cache.star", cache_key = "key", cache_restore = "restore", cache_store = "store")
 load("../core.star", "note", "project_dir", "test_jobs")
 
+_SYSROOT_LIBS = beside("sysroot-libs.cmake")
+
 # cmake configure / build / ctest / install with Ninja
 OPTIONS = {
     "defs": {"default": {}, "doc": "-D cache entries. true/false render ON/OFF, packages their store path"},
@@ -38,7 +40,7 @@ def _configure(c):
         CMAKE_PREFIX_PATH = ";".join([d.root for d in c.deps]),
         CMAKE_SYSTEM_PREFIX_PATH = p.sysroot,
         # find_library results inside the sysroot become -l / -framework
-        CMAKE_PROJECT_TOP_LEVEL_INCLUDES = beside("sysroot-libs.cmake"),
+        CMAKE_PROJECT_TOP_LEVEL_INCLUDES = _SYSROOT_LIBS,
         PKGS_SYSROOT = p.sysroot,
         BUILD_SHARED_LIBS = True,
         BUILD_TESTING = c.testsRun,
@@ -61,11 +63,15 @@ def _configure(c):
     # build cache: CMakeCache.txt's INTERNAL entries (check_*, try_compile, pkg_check_modules) become
     # the next same-key build's initial cache. The key pins sources, flags, dependencies and prefix,
     # so they are carried whole, paths included
-    key = cache_key(c, "cmake", glob(srcdir + "/**/CMakeLists.txt") + glob(srcdir + "/**/*.cmake"))
+    args = ["-D%s=%s" % (k, _render(v)) for k, v in defs.items()] + o.flags
+
+    # _SYSROOT_LIBS counts with its content: its path changes with each edit in builder/
+    scripts = glob(srcdir + "/**/CMakeLists.txt") + glob(srcdir + "/**/*.cmake") + [_SYSROOT_LIBS]
+    key = cache_key(c, "cmake", scripts, [o.generator] + [a.replace(_SYSROOT_LIBS, "") for a in args])
     init = c.build + "/probe-init.cmake"
     had = cache_restore(c, key, init)
     note("cmake-probes", "restored" if had else "cold")
-    argv = ["-G", o.generator] + (["-C", init] if had else []) + ["-D%s=%s" % (k, _render(v)) for k, v in defs.items()] + o.flags
+    argv = ["-G", o.generator] + (["-C", init] if had else []) + args
     sh("cmake -S $srcdir -B . $argv")
     if not had:
         # not cmake's own: those follow from our -D flags and toolchain file
