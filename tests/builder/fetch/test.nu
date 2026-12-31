@@ -4,6 +4,7 @@ use fetch/bun.nu [lock-entries]
 use fetch/gems.nu [checksums]
 use fetch/npm.nu [remote-entries relock]
 use fetch/go.nu [proxy-case]
+use fetch/pnpm.nu [locked-packages]
 use pep508.nu
 use fetch/pypi.nu [runtime-closure]
 use checks.nu *
@@ -33,6 +34,25 @@ assert "gems: platform split" ((checksums $lock | where name == nokogiri | first
 let pkgs = {"node_modules/a": {resolved: "https://r/a.tgz", integrity: "sha512-x"}, "node_modules/@o/w": {resolved: "packages/w", link: true}, "packages/w": {name: "@o/w"}}
 assert "npm: workspace link skipped" ((remote-entries $pkgs | get key) == ["node_modules/a"])
 assert "npm: link keeps its resolved" ((relock $pkgs {"https://r/a.tgz": "/s/a.tgz"} | get node_modules/@o/w | get resolved) == "packages/w")
+
+let pnpm_lock = "lockfileVersion: '9.0'
+packages:
+  a@1.0.0: {}
+"
+let pnpm_env = "importers:
+  .:
+    configDependencies:
+      '@o/plugin': {version: 7.0.0}
+packages:
+  '@o/plugin@7.0.0': {}
+  plugin-linux@7.0.1: {}
+  pnpm@12.0.0: {}
+snapshots:
+  '@o/plugin@7.0.0':
+    optionalDependencies: {plugin-linux: 7.0.1}
+"
+assert "pnpm: one document" ((locked-packages $pnpm_lock).id == ["a@1.0.0"])
+assert "pnpm: two documents" ((locked-packages $"($pnpm_env)---\n($pnpm_lock)").id == ["a@1.0.0" "@o/plugin@7.0.0" "plugin-linux@7.0.1"])
 
 # go proxy escapes upper case in versions too
 assert "go: proxy-case version" ((proxy-case "v1.0.0-RC1") == "v1.0.0-!r!c1")
