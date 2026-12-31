@@ -333,9 +333,6 @@ func (sh *shell) redirect(rs []*redir) (done func(), code int, err error) {
 				return done, -1, sh.errorf(r.line, "%s: the name of the file is empty", r.op)
 			}
 			path := sh.st.abs(name)
-			if name == "/dev/null" {
-				path = os.DevNull
-			}
 			flag := map[string]int{"<": os.O_RDONLY, ">": os.O_WRONLY | os.O_CREATE | os.O_TRUNC, ">>": os.O_WRONLY | os.O_CREATE | os.O_APPEND}[r.op]
 			if f, err = os.OpenFile(path, flag, 0o666); err != nil {
 				fmt.Fprintf(sh.io.err, "%s:%d: %v\n", sh.name, r.line, err)

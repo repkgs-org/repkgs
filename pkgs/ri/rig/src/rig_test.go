@@ -85,7 +85,7 @@ func TestSh(t *testing.T) {
 		{"r = len(sh_out('printf %s \"$x\" | cat | cat', x = 'ab' * 200000))", `400000`},
 		{"x = sh_result('printf %s \"$x\"; printf %s \"$x\" >&2', x = 'ab' * 200000)\nr = [len(x.out), len(x.err)]", `[400000, 400000]`},
 		// a command inside of rig, or the program
-		{"sh('mkdir a; command mkdir --parents a/b; command echo x > a/c')\nr = [glob('**', dirs = True), read('a/c')]", `[["a", "a/b"], "x\n"]`},
+		{"sh('mkdir a; command mkdir -p -m 755 a/b; command echo x > a/c')\nr = [glob('**', dirs = True), read('a/c')]", `[["a", "a/b"], "x\n"]`},
 	}.values(t)
 	cases{
 		{"\n\nsh('false')", "sh:1: false: exit code 1"},
@@ -105,7 +105,7 @@ func TestSh(t *testing.T) {
 		{"sh('\"$@\"')", "no command"},
 		{"sh('$x /', x = 'cd')", "must stand in the text"},
 		{"sh('$x 1', x = 'exit')", "not in the shell"},
-		{"write('s', 'true')\nsh('chmod +x s; if ./s; then :; fi')", "a script without #!"},
+		{"write('s.x', 'true')\nsh('chmod +x s.x; if ./s.x; then :; fi')", "a script without #!"},
 		{"cd('')", "empty"},
 		{"stdin()", "stdin() without a pipe"},
 		{"sh('echo', *['a'], x = 1)", "may not follow *args"}, // so: sh(text, x = 1, *list)
@@ -173,13 +173,15 @@ func TestCalls(t *testing.T) {
 		v(`core.says > f; cat f`, `"said\nmore"`),
 		v(`WHERE=0; mkdir d; core.enter d; echo "$WHERE"; [ -d d ] && echo same`, `"d\nsame"`),
 		v(`export WHERE=0; mkdir d; core.enter d | cat; echo "$WHERE"; x="$(core.enter d)"; echo "$WHERE"; WHERE=1 core.enter d; echo "$WHERE"`, `"0\n0\n0"`),
-		// all else is a program
-		v(`mkdir b; printf '#!/bin/sh\necho prog' > b/core.linklib; chmod +x b/core.linklib; cp b/core.linklib b/ld.lld; PATH="$PWD/b:$PATH"; ld.lld; command core.linklib; ./b/core.linklib; x=core.linklib; $x; core.linklib a`, `"prog\nprog\nprog\nprog\nliba.so"`),
 		// the file itself, before it is complete
 		{"def me(): return 'mine'\nr = sh_out('t.me')", `"mine"`},
 		{"def me(): return 'mine'\nr = par(lambda x: sh_out('t.me | cat; echo $x', x = x), [1, 2])", `["mine\n1", "mine\n2"]`},
 		{loadCore + "set_build(struct(out = '/out'))\nr = sh_out('core.configure a')", `"/out(\"a\",)"`},
 	}.values(t)
+	// all else is a program. A script with #! is none on Windows
+	if runtime.GOOS != "windows" {
+		cases{v(`mkdir b; printf '#!/bin/sh\necho prog' > b/core.linklib; chmod +x b/core.linklib; cp b/core.linklib b/ld.lld; PATH="$PWD/b:$PATH"; ld.lld; command core.linklib; ./b/core.linklib; x=core.linklib; $x; core.linklib a`, `"prog\nprog\nprog\nprog\nliba.so"`)}.values(t)
+	}
 	e := func(text, want string) struct{ src, want string } {
 		return struct{ src, want string }{loadCore + "sh('''" + text + "''')", want}
 	}
