@@ -1,13 +1,16 @@
-# What `uses = [ "<name>" ]` means at eval time: builder/systems/<name>.nu implements the phases
-# and declares the options (its OPTIONS, merged and checked by prepare.nu, read as `options
-# <name>`). Here is only what forms derivation inputs: `phases`, the default order (build test
-# install unless said otherwise), `tool` (swappable per package as `<name>.tool`) and `tools` (a
-# list, or spec -> list) on PATH, `dependencies` added to the package's, `deps` (spec -> the
-# fetched tree of locked dependencies, by default from the package's own lock file, a package
-# overrides it as `<name>.deps`), `prebuilt` as the package's default for that field, and
-# `unsupported`, a reason (or null) why no user of it can build on this platform. Every system
-# also takes `<name>.root`, the directory below the source the project lives in. `sh` is for
-# tools that spawn a shell by name (ninja, npm run, libtool).
+# The evaluation half of `uses = [ "<name>" ]`: what becomes an input of the derivation.
+# builder/systems/<name>.luau has the phases and options
+#
+#   phases        order of the phases, default: build test install
+#   tool          main program, which a package can replace with `<name>.tool`
+#   tools         more programs on PATH, a list or a function of the spec
+#   dependencies  added to those of the package
+#   deps          fetches the locked dependencies, by default from the lock file in the source. A package
+#                 can replace it with `<name>.deps`
+#   prebuilt      default for the package's field of this name
+#   unsupported   why nothing can be built with it on this platform, or null
+#
+# `sh` is for tools that spawn a shell by name (ninja, npm run, libtool)
 {
   buildPkgs,
   pkgs,
@@ -17,12 +20,13 @@
   lib,
 }:
 let
-  # bin scripts say #!/usr/bin/env node, prebuilt .node addons (rollup, esbuild) link libgcc_s.so.1
+  # Scripts in bin/ start with `#!/usr/bin/env node`, and prebuilt .node addons (rollup, esbuild) link
+  # libgcc_s.so.1
   nodeDeps = [
     pkgs.nodejs
     pkgs.libgcc-shim
   ];
-  nodeTools = [ buildPkgs.libgcc-shim ]; # the same addons while building (builder/node-common.nu)
+  nodeTools = [ buildPkgs.libgcc-shim ]; # for the same addons during the build
 in
 builtins.mapAttrs
   (
@@ -31,7 +35,6 @@ builtins.mapAttrs
       extra = if builtins.isFunction (bs.tools or [ ]) then bs.tools else _: bs.tools or [ ];
     in
     {
-      module = "systems/${name}.nu";
       phases = map (v: "${name}.${v}") (
         bs.phases or [
           "build"
@@ -39,26 +42,6 @@ builtins.mapAttrs
           "install"
         ]
       );
-      # script text nix/package.nix would otherwise assemble per package: the setup block and,
-      # for any "<name>.<verb>" a package may list, its body and whether it is a test phase
-      setup = "note setup ${name}\ndo --env {\nmkdir (${name} workdir)\ncd (${name} workdir)\n${name} setup\n}";
-      phase = builtins.listToAttrs (
-        map
-          (verb: {
-            name = "${name}.${verb}";
-            value = {
-              test = verb == "test";
-              body = "note phase ${name}.${verb}\ndo {\ncd (${name} workdir)\n${name} ${verb}\n}";
-            };
-          })
-          [
-            "configure"
-            "build"
-            "test"
-            "install"
-          ]
-      );
-      # what the package's `<name>` record starts from at eval time: root, tool, deps
       defaults =
         source:
         {
@@ -66,7 +49,6 @@ builtins.mapAttrs
         }
         // (if bs ? tool then { inherit (bs) tool; } else { })
         // (if bs ? deps then { deps = bs.deps { inherit source; }; } else { });
-      # `tool`: the build system's own program, a package may swap it (`cmake.tool = …`)
       tools = spec: (if bs ? tool then [ spec.${name}.tool ] else [ ]) ++ extra spec;
       dependencies = bs.dependencies or [ ];
       prebuilt = bs.prebuilt or false;
@@ -96,7 +78,7 @@ builtins.mapAttrs
         "test"
         "install"
       ];
-      # make and bash come with baseTools (or the seed's for bootstrapTools packages)
+      # make and bash are in baseTools, or in the seed for bootstrapTools packages
       tools = [ sh ];
     };
     cmake = {
@@ -120,6 +102,7 @@ builtins.mapAttrs
         "build"
         "install"
       ];
+      tool = buildPkgs.vcxproj2ninja;
       tools = [ buildPkgs.ninja ];
     };
     meson = {
@@ -141,10 +124,10 @@ builtins.mapAttrs
         "install"
         "test"
       ]; # tests import the installed module
-      # the PEP 517 front end and its deps. Members of the stack itself get only what exists before them
+      # The PEP 517 front end and its dependencies. Members of the stack only get the ones built before them
       tool = buildPkgs.cpython;
-      # cross: extension modules compile against the target's headers and libpython. Where
-      # cpython cannot be built (mingw) neither can its packages
+      # Extension modules compile against the target's headers and libpython, so nothing here is supported where
+      # cpython is not (mingw)
       dependencies = lib.on platform.cross [ pkgs.cpython ];
       stack = with buildPkgs; [
         python-flit-core
@@ -155,32 +138,30 @@ builtins.mapAttrs
       ];
     };
     cargo = {
-      # `cargo.tool = buildPkgs.rust-bootstrap` for what must exist before llvm and rust are
-      # built (formatelf, git). Cross: std for the target is its own package, <tool>-std
+      # Packages needed before llvm and rust are built (formatelf, git) set `cargo.tool =
+      # buildPkgs.rust-bootstrap`. When cross compiling, std for the target is the package <tool>-std
       tool = buildPkgs.rust;
       tools = spec: lib.on platform.cross [ pkgs."${spec.cargo.tool.pname}-std" ];
       deps = fetch.cargoVendor;
     };
     cabal = {
       unsupported = if platform.cross then "ghc-bootstrap only targets the build machine" else null;
-      # `cabal.tool = buildPkgs.cabal-bootstrap` for cabal itself
+      # cabal itself sets `cabal.tool = buildPkgs.cabal-bootstrap`
       tool = buildPkgs.cabal;
       tools = [
         buildPkgs.ghc-bootstrap
         buildPkgs.jsem
       ];
       dependencies = [
-        pkgs.gmp # ghc-bignum: every linked program wants -lgmp
+        pkgs.gmp # ghc-bignum makes every program link -lgmp
         pkgs.libffi # and the RTS -lffi
       ];
-      # the shared set from locks/hackage.toml
       deps = _: fetch.hackageSet { };
     };
     luarocks = {
-      phases = [ "install" ]; # luarocks make builds into --tree
+      phases = [ "install" ]; # `luarocks make` builds into --tree
       tool = buildPkgs.luarocks;
       tools = [ sh ];
-      # the shared set from locks/luarocks.toml
       deps = _: fetch.luaRocksSet { inherit (buildPkgs) lua; };
     };
     go = {
@@ -198,11 +179,11 @@ builtins.mapAttrs
       dependencies = nodeDeps;
     };
     pyapp = {
-      # binary wheels carry upstream-linked .so files: finish implants interp/RUNPATH like for any
-      # prebuilt package (after split-debug, llvm-objcopy crashes on formatelf's layout)
+      # Wheels contain .so files linked elsewhere, which need our interpreter and RUNPATH. That happens after
+      # the debug split, because llvm-objcopy crashes on formatelf's layout
       prebuilt = true;
       deps = args: fetch.pythonDeps (args // { python = pkgs.cpython; });
-      # uv.lock does not lock build backends: every one the set has
+      # uv.lock does not lock build backends, so all backends of the set are there
       tools =
         with buildPkgs;
         [
@@ -248,7 +229,8 @@ builtins.mapAttrs
       dependencies = nodeDeps;
     };
     mix = {
-      # no test phase by default: MIX_ENV=test deps are outside the prod lock subset
+      # No tests by default: the lock file is only fetched for the prod environment, without the test
+      # dependencies
       phases = [
         "build"
         "install"
@@ -260,10 +242,10 @@ builtins.mapAttrs
         buildPkgs.rebar3
       ];
       deps = fetch.hexDeps;
-      dependencies = [ pkgs.erlang ]; # escripts say #!/usr/bin/env escript, releases exec erl
+      dependencies = [ pkgs.erlang ]; # escripts start with `#!/usr/bin/env escript`, and releases exec erl
     };
     rebar3 = {
-      # no test phase by default: eunit/ct deps live in the test profile, outside rebar.lock
+      # No tests by default: eunit and ct dependencies are in the test profile, which rebar.lock does not cover
       phases = [
         "build"
         "install"

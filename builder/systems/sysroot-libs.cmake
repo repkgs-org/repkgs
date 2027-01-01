@@ -1,8 +1,6 @@
-# find_library() answers with a file in the sysroot (<sysroot>/usr/lib/libm.so, the macOS SDK's
-# libz.tbd or Foo.framework). Recorded in an installed *Config.cmake or .pc that path names this
-# build's sysroot for every dependent. The linker finds -lm / -framework Foo in whichever sysroot
-# is current, so hand that back instead. Injected through CMAKE_PROJECT_TOP_LEVEL_INCLUDES by
-# builder/systems/cmake.nu with -DPKGS_SYSROOT.
+# find_library() returns files inside the sysroot, such as <sysroot>/usr/lib/libm.so, libz.tbd or Foo.framework.
+# In an installed *Config.cmake or .pc file, such a path would tie every dependent to this build's sysroot.
+# Return -lm or -framework Foo instead, which the linker finds in the current sysroot
 function(find_library var)
   _find_library(${var} ${ARGN})
   set(lib "${${var}}")
