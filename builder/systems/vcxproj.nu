@@ -53,7 +53,8 @@ def cl-flags [meta: record, dir: string]: nothing -> list<string> {
     ++ $extra)
 }
 
-# Link metadata -> lld-link arguments (passed through clang with -Wl so jig sees one link)
+# Link metadata -> lld-link arguments (passed through clang with -Wl so jig sees one link). -Wl
+# splits at commas: an option with one in it (/EXPORT:name,PRIVATE) goes as -Xlinker
 def link-flags [meta: record, kind: string, dir: string]: nothing -> list<string> {
   let m = {|k| $meta | get -o $k | default "" }
   let libs = (list (do $m AdditionalDependencies) | each {|l| if $l =~ '[\\/]' { msbuild win-path $l $dir } else { $"-l($l | str replace -r '\.lib$' '')" } })
@@ -65,10 +66,13 @@ def link-flags [meta: record, kind: string, dir: string]: nothing -> list<string
       [EntryPointSymbol {|v| $"/entry:($v)" }]
       [NoEntryPoint {|v| if $v == "true" { "/noentry" } }]
     ] | each {|o| let v = (do $m $o.0); if $v != "" { do $o.1 $v } } | compact)
-  let opts = ($simple ++ (list (do $m DelayLoadDLLs) | each {|d| $"/delayload:($d)" })
+  let delay = (list (do $m DelayLoadDLLs))
+  # Microsoft.Cpp.targets adds delayimp.lib (__delayLoadHelper2) to a link that delay-loads
+  let libs = ($libs ++ (if ($delay | is-empty) { [] } else { [-ldelayimp] }))
+  let opts = ($simple ++ ($delay | each {|d| $"/delayload:($d)" })
     ++ (list ((do $m AdditionalOptions) | str replace -a " " ";") | where { $in !~ '^[/-](LTCG|GENPROFILE|USEPROFILE|OPT:)' }))
   ($libs ++ (list (do $m AdditionalLibraryDirectories) | each {|d| $"-L(msbuild win-path $d $dir)" })
-    ++ ($opts | each {|o| $"-Wl,($o)" }) ++ (if $kind == "DynamicLibrary" { [-shared] } else { [] }))
+    ++ ($opts | each {|o| if ($o | str contains ",") { [-Xlinker $o] } else { [$"-Wl,($o)"] } } | flatten) ++ (if $kind == "DynamicLibrary" { [-shared] } else { [] }))
 }
 
 # MSBuild hands definitions to the tools through CommandLineToArgv, which eats the \" projects write
@@ -108,8 +112,9 @@ def project [c: record, file: string, props: record]: nothing -> record {
     let rcdirs = ([($it.path | path dirname)] ++ (list $it.meta.AdditionalIncludeDirectories? | each {|i| msbuild win-path $i $dir }) | each {|d| $"/I (shq $d)" } | str join ' ')
     {out: $o, text: $"build (nq $o): rc (nq $it.path)\n  flags = (rc-flags $it.meta $dir | each { shq $in } | str join ' ')\n  rcflags = ($rcdirs)\n"}
   })
-  # <CustomBuild>: a command line (ml64, a generator) with declared Outputs; .obj outputs are linked
-  let custom = (do $live CustomBuild | each {|it|
+  # <CustomBuild>: a command line (ml64, a generator) with declared Outputs; .obj outputs are linked.
+  # Without a Command (documents listed in the project) MSBuild skips the item, and so does this
+  let custom = (do $live CustomBuild | where { ($in.meta.Command? | default "" | str trim) != "" } | each {|it|
     let outs = (list $it.meta.Outputs? | each { msbuild win-path $in $dir })
     let cmd = ($it.meta.Command | str replace -a '\' '/' | str replace -r '^ml64 ' 'llvm-ml64 ' | str replace -r '^ml ' 'llvm-ml ')
     {out: ($outs | where { $in =~ '\.obj$' }), text: $"build ($outs | each { nq $in } | str join ' '): custom (nq $it.path)\n  cmd = ($cmd)\n"}
@@ -126,6 +131,8 @@ def project [c: record, file: string, props: record]: nothing -> record {
 
 def ninja-file [c: record, projects: list<record>]: nothing -> string {
   let by_file = ($projects | each {|p| {k: $p.file, v: $p} } | transpose -r -d)
+  # links and libs take their inputs from a response file: cpython's _freeze_module has 170
+  # objects, whose build-dir paths overflow Windows' 32k command line (jig and llvm-lib read @rsp)
   const RULES = r#'rule cc
   command = cc -MD -MF $out.d $flags -c $in -o $out
   deps = gcc
@@ -140,10 +147,14 @@ rule rc
   command = cc -E -xc -DRC_INVOKED $flags $in -o $out.i && sed -i -E '/^ *[0-9A-Za-z_]+ +(ICON|BITMAP|CURSOR|FONT|HTML|RT_MANIFEST|24|RCDATA|MESSAGETABLE) /s,[\],/,g' $out.i && llvm-rc /no-preprocess /C 1252 $rcflags /FO $out $out.i
   description = rc $out
 rule link
-  command = cc $in -o $main $flags
+  command = cc @$out.rsp -o $main $flags
+  rspfile = $out.rsp
+  rspfile_content = $in
   description = link $out
 rule lib
-  command = llvm-lib /nologo /out:$out $in
+  command = llvm-lib /nologo /out:$out @$out.rsp
+  rspfile = $out.rsp
+  rspfile_content = $in
   description = lib $out
 rule custom
   command = $cmd
@@ -168,12 +179,21 @@ export def projects []: nothing -> list<record> {
   let c = (ctx)
   let o = (options vcxproj)
   if ($o.projects | is-empty) { error make {msg: "vcxproj.projects is empty"} }
-  $o.projects | each {|f|
+  let listed = ($o.projects | each {|f|
     if $f !~ '\.proj$' { return [$f] }
     let dir = ($"($c.src)/($f)" | path dirname)
     msbuild sub-projects (msbuild evaluate $"($c.src)/($f)" $o.properties) Build $dir | each { path relative-to $c.src }
   } | flatten | uniq | where { ($in | path parse | get stem) not-in $o.exclude }
-  | each {|f| project $c $f $o.properties }
+  | each {|f| project $c $f $o.properties })
+  # a ProjectReference outside the traversal (_sqlite3 -> sqlite3) is built too
+  mut ps = $listed
+  loop {
+    let have = ($ps | get file)
+    let missing = ($ps | get refs | flatten | uniq | where {|f| $f not-in $have and ($f | path parse | get stem) not-in $o.exclude })
+    if ($missing | is-empty) { break }
+    $ps = $ps ++ ($missing | each {|f| project $c $f $o.properties })
+  }
+  $ps
 }
 
 export def configure []: nothing -> nothing {
@@ -198,5 +218,31 @@ export def install []: nothing -> nothing {
     mkdir $d
     if $p.kind != "StaticLibrary" { ^cp $p.output $d }
     if $p.implib != null and ($p.implib | path exists) { mkdir $"($c.out)/lib"; ^cp $p.implib $"($c.out)/lib/" }
+  }
+}
+
+# A phase for projects written on Windows, whose file system ignores case: each quoted #include
+# that names no file, next to the includer or from the source root, gets the case of the one file
+# it matches ignoring case (util/exception.h for util/Exception.h), so the build is the same on a
+# case-sensitive build machine. Nothing changes where the names already match
+export def include-case []: nothing -> nothing {
+  let src = ((ctx).src | path expand --no-symlink)
+  let lower = (files $"($src)/**/*" | each {|f| let r = ($f | path relative-to $src); {k: ($r | str lowercase), v: $r} })
+  for f in (files $"($src)/**/*.{h,hpp,hh,c,cc,cpp,cxx,rc}") {
+    let dir = ($f | path dirname | path relative-to $src)
+    # a file that is not UTF-8 is left as it is
+    let text = (try { open --raw $f | decode utf-8 } catch { continue })
+    let fixes = ($text | parse -r '#\s*include\s+"(?<p>[^"]+)"' | get p | uniq | where { $in !~ '\.\.' } | each {|p|
+      let cands = ([($src | path join $dir $p) ($src | path join $p)] | path expand --no-symlink)
+      if ($cands | any { path exists }) { return null }
+      let keys = ($cands | each { path relative-to $src | str lowercase })
+      let hit = ($lower | where k in $keys | get -o 0.v)
+      if $hit == null { return null }
+      # as many trailing components of the real path as the include has
+      {from: $p, to: ($hit | path split | last ($p | path split | length) | path join)}
+    } | compact)
+    if ($fixes | is-not-empty) {
+      $fixes | reduce -f $text {|x, t| $t | str replace -a $'"($x.from)"' $'"($x.to)"' } | save -f $f
+    }
   }
 }
