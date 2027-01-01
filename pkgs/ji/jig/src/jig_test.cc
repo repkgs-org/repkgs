@@ -8,7 +8,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <initializer_list>
+#include <optional>
 #include <print>
 #include <string>
 #include <string_view>
@@ -44,13 +46,15 @@ auto V(std::initializer_list<const char*> items) -> std::vector<std::string> { r
   JIG_STORE_DIR "/9123456789abcdfghijklmnpqrsvwxyz-openssl"  // NOLINT(cppcoreguidelines-macro-usage): setenv
                                                              // before statics
 constexpr std::string_view kVendor = VENDOR_ROOT;
+// one library in two builds: two roots that are one name when masked
+#define ZLIB_A JIG_STORE_DIR "/1111111111111111111111111111111z-zlib-1.3"  // NOLINT(cppcoreguidelines-macro-usage)
+#define ZLIB_B JIG_STORE_DIR "/2222222222222222222222222222222z-zlib-1.3"  // NOLINT(cppcoreguidelines-macro-usage)
 
 void TestBase() {
   assert(jig::SplitWhitespace("  a  b\tc\n") == V({"a", "b", "c"}));
   assert(jig::Split("a::b:", ':') == V({"a", "b"}));
   assert(jig::Join(V({"a", "b"}), ", ") == "a, b");
   assert(jig::Trim("  x \t") == "x");
-  assert(jig::ReplaceAll("a-b-c", "-", "+") == "a+b+c");
   assert(jig::ParseUint("42") == 42U);
   constexpr int kOctal = 8;
   assert(jig::ParseUint("755", kOctal) == 0755U);
@@ -131,6 +135,36 @@ void TestStoreResolve() {
          "p=\"" + vendor + "/x\" q=" + store.MaskHashes(other) + "-ng/y");
 }
 
+// Two roots of the build mask to one name: a masked path under it could be either. Resolving to
+// the first would replay the wrong one, so it resolves to none, and whatever names it is a miss.
+// The vendor root listed twice is one root, not two
+void TestStoreAmbiguousRoot() {
+  const jig::Store& store = jig::Store::Get();
+  const std::string dir = store.dir();
+  const std::string twin = dir + "/*-zlib-1.3";
+  const std::string first = ZLIB_A;
+  assert(!store.Resolve(twin + "/include/zlib.h"));
+  assert(store.ResolveAll(first + "/include/zlib.h") == twin + "/include/zlib.h");
+  assert(store.AmbiguousRoot("a.o: " + twin + "/include/zlib.h b.h") == twin);
+  assert(store.AmbiguousRoot("a.o: " + twin + "-ng/include/zlib.h") == std::nullopt);
+  assert(store.AmbiguousRoot(store.MaskHashes(std::string(kVendor)) + "/x") == std::nullopt);
+  assert(store.Resolve(store.MaskHashes(std::string(kVendor))) == std::string(kVendor));
+
+  // a manifest input under the twins: a miss that says why
+  const jig::RequestKey key(jig::Tool::kCc, jig::HashOf("twin"));
+  jig::CacheClient offline;
+  assert(jig::ValidateManifest(offline, key, twin + "/include/zlib.h\tC:00\n").error_or("") ==
+         "ambiguous-root:" + twin);
+
+  // a rustc dep-info naming the twins (a crate root under them, not in the manifest): no replay
+  const fs::path tmp = fs::temp_directory_path() / ("jig-twin-" + std::to_string(::getpid()));
+  fs::create_directories(tmp);
+  assert(WriteFile(tmp / "z-aaaa.d", "deps/z-aaaa.d: " + first + "/src/lib.rs\n"));
+  const std::vector<std::string> paths{(tmp / "z-aaaa.d").string()};
+  assert(!jig::UnpackFiles(jig::PackFiles(paths), tmp));
+  fs::remove_all(tmp);
+}
+
 // two packages whose bin/rustc link to one launcher: distinct ids, the launcher not in them
 void TestStoreToolId() {
   jig::Store const& store = jig::Store::Get();
@@ -164,6 +198,60 @@ void TestResponseFiles() {
       ExpandResponseFiles(std::vector<std::string>{"-O", "@" + (dir / "a.rsp").string(), "@missing"});
   assert(got == V({"-O", "-shared", "-o", "lib sp.so", "x.o", "y z.o", "q\"", "@missing"}));
   fs::remove_all(dir);
+}
+
+// .incbin pulls in a file clang's depfile does not list: such a compile is not cacheable
+void TestIncbin() {
+  assert(jig::MentionsIncbin(".section .rodata\n.incbin \"certs/x509_certificate_list\"\n"));
+  assert(jig::MentionsIncbin("asm(\".incbin \\\"kernel/config_data\\\"\");"));
+  assert(jig::MentionsIncbin("\t.INCBIN \"x\""));
+  assert(jig::MentionsIncbin(".incbin"));
+  assert(!jig::MentionsIncbin(""));
+  assert(!jig::MentionsIncbin("int main(void) { return 0; }\n.section .rodata\n.incl \"x\"\n.inc bin\n"));
+  // the assembler's .include reads a file the depfile does not name either
+  assert(jig::MentionsIncbin(".section .rodata\n.include \"data.inc\"\n"));
+  assert(jig::MentionsIncbin("asm(\".include \\\"x.inc\\\"\");"));
+  assert(jig::MentionsIncbin("\t.INCLUDE \"x\""));
+  assert(jig::MentionsIncbin("#include \"x.h\"\n  .include\t\"y\""));
+  // the C preprocessor's #include is in every file and its files are in the depfile
+  assert(!jig::MentionsIncbin("#include <stdio.h>\n#  include \"x.h\"\n# include_next <y.h>\n"));
+  assert(!jig::MentionsIncbin("#include \"x.h\"\nint include = 1;\n.inclusion\n"));
+  // a C++ member that starts with Include is not the directive (llvm/Support/SourceMgr.h)
+  assert(!jig::MentionsIncbin("return Buffers[i - 1].IncludeLoc;\nopts.includes(x); o.Include_dirs"));
+  assert(jig::MentionsIncbin(".include\"x\""));
+  assert(jig::MentionsIncbin(".include"));
+  // the command line: a -D macro or a -Wa option can carry the directive
+  assert(jig::ArgsMentionIncbin(V({"-c", "t.S", "-DEMBED=.incbin", "-o", "t.o"})));
+  assert(jig::ArgsMentionIncbin(V({"-Wa,--noexecstack,-defsym=X=1", "-DEMBED=.INCBIN"})));
+  assert(jig::ArgsMentionIncbin(V({"-Xassembler", ".include"})));
+  assert(jig::ArgsMentionIncbin(V({"-DX=asm(\".include \\\"x\\\"\")", "-c", "t.c"})));
+  assert(!jig::ArgsMentionIncbin(std::vector<std::string>{}));
+  assert(!jig::ArgsMentionIncbin(
+      V({"-O2", "-DEMBED=1", "-Wa,--noexecstack", "-Iinclude", "-include", "x.h", "-c", "t.c"})));
+}
+
+// a word in a comment reads no file; the preprocessor drops comments before the assembler runs
+void TestIncbinComments() {
+  // llvm/MC/MCTargetOptions.h, llvm/MC/MCParser/MCAsmParser.h, arch/x86/include/asm/nospec-branch.h
+  assert(!jig::MentionsIncbin("  /// Additional paths to search for `.include` directives when using the\n"));
+  assert(!jig::MentionsIncbin("  /// avoid some work (e.g. resolving .incbin directives).\n"));
+  assert(
+      !jig::MentionsIncbin("/*\n * from C via asm(\".include <asm/nospec-branch.h>\") but let's not go there.\n */\n"));
+  assert(!jig::MentionsIncbin("int x; /* .incbin */ int y; // .include \"z\"\n"));
+  // ... but only comments: the directive after one, or in a string that looks like one, counts
+  assert(jig::MentionsIncbin("/* data */ .incbin \"x\""));
+  assert(jig::MentionsIncbin("// data\n.incbin \"x\""));
+  assert(jig::MentionsIncbin("asm(\"// x\\n.incbin \\\"y\\\"\");"));
+  assert(jig::MentionsIncbin("asm(\"/* x */ .include \\\"y\\\"\");"));
+  assert(jig::MentionsIncbin("char q = '\"'; asm(\".incbin \\\"y\\\"\");"));
+  // a quote or apostrophe without its partner ends at the line, as in the preprocessor
+  assert(jig::MentionsIncbin("# don't\n.incbin \"x\""));
+  assert(jig::MentionsIncbin("x = \"open\n.incbin \\\"y\\\""));
+  // an unterminated comment hides the rest, as it does for the preprocessor
+  assert(!jig::MentionsIncbin("/* .incbin \"x\""));
+  // a .s is not preprocessed: its text is taken as it is
+  assert(jig::MentionsIncbinVerbatim("/* .incbin \"x\" */"));
+  assert(!jig::MentionsIncbinVerbatim("nop\n"));
 }
 
 void TestParseLink() {
@@ -302,6 +390,22 @@ void TestManifest() {
   jig::WriteFile(dir + "/early/a.h", "A2");
   assert(jig::ValidateManifest(offline, key, shadow.text).error_or("") == "appeared:" + dir + "/early/a.h");
   std::filesystem::remove_all(dir);
+
+  // variables: unset is not empty, and only the crate's own directory may have another store hash
+  // NOLINTBEGIN(concurrency-mt-unsafe): single-threaded
+  const std::string other_vendor = JIG_STORE_DIR "/1123456789abcdfghijklmnpqrsvwxyz-cargo-vendor";
+  setenv("CARGO_MANIFEST_DIR", VENDOR_ROOT, 1);
+  const jig::Manifest env = jig::BuildManifest(offline, key, {}, "", {}, V({"CARGO_MANIFEST_DIR", "JIG_T"}));
+  setenv("CARGO_MANIFEST_DIR", other_vendor.c_str(), 1);
+  assert(jig::ValidateManifest(offline, key, env.text) == env.result_key);
+  for (const char* value : {"", VENDOR_ROOT}) {
+    setenv("JIG_T", value, 1);
+    assert(jig::ValidateManifest(offline, key, env.text).error_or("") == "env-changed:JIG_T");
+  }
+  const jig::Manifest exact = jig::BuildManifest(offline, key, {}, "", {}, V({"JIG_T"}));
+  setenv("JIG_T", other_vendor.c_str(), 1);
+  assert(jig::ValidateManifest(offline, key, exact.text).error_or("") == "env-changed:JIG_T");
+  // NOLINTEND(concurrency-mt-unsafe)
 }
 
 const char* const kElfConf =
@@ -423,10 +527,44 @@ void TestDriverLink() {
 // cargo runs rustc from the workspace root and dep-info names module files relative to it
 void TestDepInfo() {
   const jig::DepInfo info = jig::ParseDepInfo(
-      "out/t.d: src/lib.rs src/m.rs\n\nout/libt.rlib: src/lib.rs src/m.rs\n\nsrc/lib.rs:\nsrc/m.rs:\n# env-dep:X\n");
+      "out/t.d: src/lib.rs src/m.rs\n\nout/libt.rlib: src/lib.rs src/m.rs\n\nsrc/lib.rs:\nsrc/m.rs:\n"
+      "# env-dep:X\n# env-dep:Y=\n# env-dep:Z=a=b\\nc: d\n# checksum:0 file_len:1 src/m.rs\n");
   assert(info.outputs == V({"out/t.d", "out/libt.rlib"}));
   const std::string cwd = std::filesystem::current_path().string();
   assert(info.inputs == V({(cwd + "/src/lib.rs").c_str(), (cwd + "/src/m.rs").c_str()}));
+  assert(info.env == V({"X", "Y", "Z"}));
+}
+
+// A cached dep-info names the store paths of the build that made it (a vendored crate's source).
+// A hit in another build (another Cargo.lock, so another cargo-vendor store path) must write this
+// build's: cargo reads the files a dep-info lists, and a missing one rebuilds the crate. The rlib
+// is not text, it comes back as it was
+void TestRustcDepfileReplay() {
+  const jig::Store& store = jig::Store::Get();
+  const std::string other = store.dir() + "/" + std::string(jig::kStoreHashLength, 'a') +
+                            std::string(kVendor).substr(std::string(kVendor).find('-'));
+  const fs::path tmp = fs::temp_directory_path() / ("jig-rustc-replay-" + std::to_string(::getpid()));
+  const fs::path from = tmp / "from";
+  const fs::path into = tmp / "into";
+  fs::create_directories(from);
+  fs::create_directories(into);
+  const std::string rule = other + "/dep-1.0.0/src/lib.rs";
+  const std::string depinfo = "deps/dep-aaaa.d: " + rule + "\n\n" + rule + ":\n# env-dep:X\n";
+  const std::string rlib = "rlib naming " + rule + "\n";
+  assert(WriteFile(from / "dep-aaaa.d", depinfo) && WriteFile(from / "libdep-aaaa.rlib", rlib));
+  const std::vector<std::string> paths{(from / "dep-aaaa.d").string(), (from / "libdep-aaaa.rlib").string()};
+  const std::string blob = jig::PackFiles(paths);
+  assert(jig::UnpackFiles(blob, into));
+  const std::string vendored = std::string(kVendor) + "/dep-1.0.0/src/lib.rs";
+  assert(jig::ReadFile(into / "dep-aaaa.d") == "deps/dep-aaaa.d: " + vendored + "\n\n" + vendored + ":\n# env-dep:X\n");
+  assert(jig::ReadFile(into / "libdep-aaaa.rlib") == rlib);
+  // a root this build does not have (a vendor tree missing from $JIG_STORE_ROOTS) stays masked:
+  // cargo would find "/nix/store/*-…" missing, rebuild and rerun build scripts. Not a hit
+  const std::string stranger = store.dir() + "/" + std::string(jig::kStoreHashLength, 'c') + "-not-a-root";
+  const std::string lost = "deps/dep-aaaa.d: " + stranger + "/src/lib.rs\n";
+  assert(WriteFile(from / "dep-aaaa.d", lost));
+  assert(!jig::UnpackFiles(jig::PackFiles(paths), into));
+  fs::remove_all(tmp);
 }
 
 void TestRustInvocation() {
@@ -456,7 +594,9 @@ void TestRustInvocation() {
   assert(inv.externs == V({"/b/deps/libbar-1.rmeta"}));
   assert(std::ranges::contains(inv.key_args, "--crate-type=lib"));
   assert(std::ranges::contains(inv.key_args, "--cap-lints=allow"));
-  assert(!std::ranges::contains(inv.key_args, "-C=metadata=abcd"));
+  // both change the bytes of the rlib, so both are in the key
+  assert(std::ranges::contains(inv.key_args, "-C=metadata=abcd"));
+  assert(std::ranges::contains(inv.key_args, "-C=extra-filename=-abcd"));
   assert(!inv.links);
   inv = jig::ParseRustInvocation(V({
       "--crate-name",
@@ -494,6 +634,67 @@ void TestGoCache() {
   assert(jig::Base64Encode("ab") == "YWI=");
   assert(jig::Base64Encode("a") == "YQ==");
   assert(jig::Base64Decode("YWI=") == "ab");
+}
+
+// each input that Go's action IDs leave out moves the id, and nothing else does
+void TestGoToolchainId() {
+  const fs::path root = "/tmp/jig_test.go";
+  fs::remove_all(root);
+  const auto put = [](const fs::path& path, std::string_view text) -> void {
+    fs::create_directories(path.parent_path());
+    assert(WriteFile(path, text));
+  };
+  const fs::path tools = root / "tool";
+  for (const char* tool : {"asm", "cgo", "compile", "link"}) {
+    put(tools / tool, tool);
+  }
+  // two toolchains with the same jig: only their paths differ
+  put(root / "cc-a/bin/cc", "jig");
+  put(root / "cc-b/bin/cc", "jig");
+  const std::string path = jig::Env("PATH");
+  const auto env = [](const char* name, const std::string& value) -> void {
+    setenv(name, value.c_str(), 1);  // NOLINT(concurrency-mt-unsafe)
+  };
+  const auto toolchain_id = [] -> std::string {
+    jig::CacheClient cache;
+    return jig::GoToolchainId(cache).hex();
+  };
+  env("GOTOOLDIR", tools.string());
+  env("CC", "cc -m64");
+  env("CXX", "c++");
+  env("PATH", (root / "cc-a/bin").string());
+  env("PKGS_CC", R"({"/cc":{"cflags":["-O2"]}})");
+  env("PKG_CONFIG_PATH", "");
+  const std::string before = toolchain_id();
+  assert(toolchain_id() == before);
+
+  env("PATH", (root / "cc-b/bin").string());
+  assert(toolchain_id() != before);
+  env("PATH", (root / "cc-a/bin").string());
+
+  // dependencies are named by store path, and the path must count
+  for (const char* dep : {ZLIB_A, ZLIB_B}) {
+    env("PKGS_CC", std::format(R"({{"/cc":{{"cflags":["-O2","-isystem{}/include"]}}}})", dep));
+    assert(toolchain_id() != before);
+  }
+  const std::string with_zlib_b = toolchain_id();
+  env("PKGS_CC", R"({"/cc":{"cflags":["-O2","-isystem)" ZLIB_A R"(/include"]}})");
+  assert(toolchain_id() != with_zlib_b);
+  env("PKGS_CC", R"({"/cc":{"cflags":["-O2"]}})");
+
+  env("PKG_CONFIG_PATH", ZLIB_A "/lib/pkgconfig");
+  assert(toolchain_id() != before);
+  env("PKG_CONFIG_PATH", "");
+
+  put(tools / "compile", "compile, patched, same version");
+  assert(toolchain_id() != before);
+  put(tools / "compile", "compile");
+  assert(toolchain_id() == before);
+
+  for (const char* name : {"GOTOOLDIR", "CC", "CXX", "PKGS_CC", "PKG_CONFIG_PATH"}) {
+    unsetenv(name);  // NOLINT(concurrency-mt-unsafe)
+  }
+  env("PATH", path);
 }
 
 void TestBinaryImage() {
@@ -653,23 +854,117 @@ void TestNixStore() {
                   R"a(["-c","echo \"hi\"\n"],[("a","2"),("b","1"),("out","/o")]))a");
 }
 
+auto ArHeader(std::string_view name, std::uint64_t size) -> std::string {
+  return std::format("{:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n", name, "0", "0", "0", "644", size);
+}
+
+// A thin archive (meson's internal static libraries, llvm-ar csrDT) holds member names, sizes and
+// the symbol table, not member bytes: a member that changes and keeps its size and symbols leaves
+// the archive as it was. Its identity covers each member's, a missing member is no identity, and
+// a regular archive is identified by its bytes as before
+void TestThinArchiveIdentity() {
+  const jig::Store& store = jig::Store::Get();
+  const fs::path dir = fs::temp_directory_path() / std::format("jig-thin-{}", ::getpid());
+  fs::create_directories(dir / "sub");
+  assert(WriteFile(dir / "sub/a.o", "AAAA"));
+  assert(WriteFile(dir / "b.o", "BB"));
+  const std::string names = "sub/a.o/\nb.o/\n";
+  const std::string thin = std::string("!<thin>\n") + ArHeader("/", 4) + std::string(4, '\0') +
+                           ArHeader("//", names.size()) + names + ArHeader("/0", 4) + ArHeader("/9", 2);
+  const std::string archive = (dir / "libt.a").string();
+  assert(WriteFile(archive, thin));
+  const std::optional<std::string> first = store.InputId(archive);
+  assert(first && first->starts_with("T:"));
+  assert(store.InputId(archive) == first);  // stable
+
+  // same size, same archive bytes, another member: another identity
+  assert(WriteFile(dir / "sub/a.o", "CCCC"));
+  assert(jig::ReadFile(archive) == thin);
+  const std::optional<std::string> second = store.InputId(archive);
+  assert(second && *second != *first);
+  assert(WriteFile(dir / "b.o", "XX"));  // the last member counts too
+  assert(store.InputId(archive) != second);
+  assert(WriteFile(dir / "sub/a.o", "AAAA"));
+  assert(WriteFile(dir / "b.o", "BB"));
+  assert(store.InputId(archive) == first);
+
+  // what lld's depfile names (the archive, not its members) goes through the same identity
+  const jig::RequestKey key(jig::Tool::kCc, jig::HashOf("link"));
+  jig::CacheClient offline;
+  const jig::Manifest manifest = jig::BuildManifest(offline, key, V({archive.c_str()}), "prog");
+  assert(jig::ValidateManifest(offline, key, manifest.text) == manifest.result_key);
+  assert(WriteFile(dir / "sub/a.o", "CCCC"));
+  assert(jig::ValidateManifest(offline, key, manifest.text).error_or("") == "inputs-changed:" + archive);
+
+  // a missing member: no identity, so never a hit
+  fs::remove(dir / "sub/a.o");
+  assert(!store.InputId(archive));
+  assert(jig::ValidateManifest(offline, key, manifest.text).error_or("") == "inputs-changed:" + archive);
+  fs::remove_all(dir);
+}
+
+void TestThinArchiveEdges() {
+  const jig::Store& store = jig::Store::Get();
+  const fs::path dir = fs::temp_directory_path() / std::format("jig-thin-edges-{}", ::getpid());
+  fs::create_directories(dir);
+  assert(WriteFile(dir / "b.o", "BB"));
+  // a member named by its absolute path; a member that is a thin archive (itself here) has no identity
+  const std::string abs_names = (dir / "b.o").string() + "/\n";
+  assert(WriteFile(dir / "liba.a", std::string("!<thin>\n") + ArHeader("//", abs_names.size()) + abs_names +
+                                       (abs_names.size() % 2 == 0 ? "" : "\n") + ArHeader("/0", 2)));
+  const std::optional<std::string> absolute = store.InputId((dir / "liba.a").string());
+  assert(absolute && absolute->starts_with("T:"));
+  assert(WriteFile(dir / "b.o", "YY"));
+  assert(store.InputId((dir / "liba.a").string()) != absolute);
+  assert(WriteFile(dir / "libself.a", std::string("!<thin>\n") + ArHeader("libself.a/", 2)));
+  assert(!store.InputId((dir / "libself.a").string()));
+  // only lld's depfile names it (-L. -lnest): a thin archive with a thin member (lld only warns) has
+  // no identity. The manifest must not leave it out, or it would match after any member change
+  const std::string nest_names = "libself.a/\nsub/w.o/\n";
+  fs::create_directories(dir / "sub");
+  assert(WriteFile(dir / "sub/w.o", "WWWW"));
+  const std::string nest = (dir / "libnest.a").string();
+  assert(WriteFile(nest, std::string("!<thin>\n") + ArHeader("//", nest_names.size()) + nest_names + ArHeader("/0", 2) +
+                             ArHeader("/11", 4)));
+  assert(!store.InputId(nest));
+  const jig::RequestKey link(jig::Tool::kCc, jig::HashOf("link -L. -lnest"));
+  jig::CacheClient offline;
+  const jig::Manifest seen = jig::BuildManifest(offline, link, V({nest.c_str(), "/nonexistent.a"}), "prog");
+  assert(WriteFile(dir / "sub/w.o", "VVVV"));
+  assert(!seen.complete || !jig::ValidateManifest(offline, link, seen.text));
+  assert(!seen.complete);
+  // a header cut short is no archive to trust
+  assert(WriteFile(dir / "libcut.a", std::string("!<thin>\n") + ArHeader("b.o/", 2).substr(0, 30)));
+  assert(!store.InputId((dir / "libcut.a").string()));
+
+  // a regular archive holds its members' bytes: identified by them, as any file
+  const std::string regular = std::string("!<arch>\n") + ArHeader("a.o/", 4) + "AAAA";
+  assert(WriteFile(dir / "libr.a", regular));
+  assert(store.InputId((dir / "libr.a").string()) == "C:" + jig::HashOf(regular).hex());
+  fs::remove_all(dir);
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(bugprone-exception-escape): a throwing test is a failing test
 auto main() -> int {
   setenv("JIG_STORE_IDENTITY", "content", 1);  // NOLINT(concurrency-mt-unsafe): before any Store::Get
-  setenv("JIG_STORE_ROOTS", VENDOR_ROOT, 1);   // NOLINT(concurrency-mt-unsafe)
-  setenv("out", OUT_ROOT, 1);                  // NOLINT(concurrency-mt-unsafe)
+  // NOLINTNEXTLINE(concurrency-mt-unsafe)
+  setenv("JIG_STORE_ROOTS", VENDOR_ROOT " " ZLIB_A " " ZLIB_B " " VENDOR_ROOT, 1);
+  setenv("out", OUT_ROOT, 1);  // NOLINT(concurrency-mt-unsafe)
   TestBase();
   TestStoreMask();
   TestStoreKey();
   TestStoreResolve();
+  TestStoreAmbiguousRoot();
   TestStoreToolId();
   TestParseInvocation();
   TestParsePch();
   TestSearchDirs();
   TestParsePreprocess();
   TestParseLink();
+  TestIncbin();
+  TestIncbinComments();
   TestParseJoinedOutput();
   TestResponseFiles();
   TestDepfile();
@@ -678,9 +973,13 @@ auto main() -> int {
   TestDriverPackageFlags();
   TestDriverLink();
   TestDepInfo();
+  TestRustcDepfileReplay();
   TestRustInvocation();
   TestGoCache();
+  TestGoToolchainId();
   TestBinaryImage();
+  TestThinArchiveIdentity();
+  TestThinArchiveEdges();
   TestMachOFixup();
   TestNixStore();
   std::println("jig_test: ok");
