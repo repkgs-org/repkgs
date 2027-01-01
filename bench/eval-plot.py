@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Graphs from `bench/eval.nu --save eval.json`: eval-plot.py eval.json [outdir].
+"""Graphs from `bench/eval --save eval.json`: eval-plot.py eval.json [outdir].
 
 nix-shell -p 'python3.withPackages (p: [ p.matplotlib ])' --run 'bench/eval-plot.py …'
 Writes eval-set, eval-packages and eval-scaling as .png and .svg.

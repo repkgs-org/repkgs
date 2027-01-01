@@ -24,19 +24,22 @@ $ repkgs fmt                          # treefmt
 $ repkgs dev perl                     # or --for aarch64-macos perl
 ```
 
-drops you into a nu shell in the unpacked, patched source with the build's environment: same
-PATH, compiler, flags and dependencies as the sandbox. The build's phases are commands:
+drops you into bash in the unpacked, patched source with the build's environment: same PATH,
+compiler, flags and dependencies as the sandbox. The build's phases are commands:
 
 ```console
 > phases                              # perl.configure autotools.build autotools.install perl.scrub
 > phase perl.configure
 > phase autotools.build               # fails somewhere in dist/Time-HiRes
-> ^make -C dist/Time-HiRes            # go at it directly, edit files, repeat
+> make -C dist/Time-HiRes             # go at it directly, edit files, repeat
 > exit
 $ repkgs dev perl 'phase autotools.build'   # back later: tree and edits are still there
 $ repkgs dev --reset perl             # fresh source, same tree
 $ repkgs dev --fresh perl             # remove everything
 ```
+
+A phase runs in a process of its own, as in the build, with the environment of the build and what
+the phases before it put into `b.env`. A variable you export in the shell does not reach it.
 
 The tree is `~/.cache/repkgs/dev/<pkg>-<platform>/` (`source/`, `build/`, `prefix/` for what
 install puts down). It is not sandboxed: network and the host's /usr are visible, so confirm a
@@ -71,11 +74,13 @@ $ repkgs repro zlib                   # build twice, compare
 
 ```console
 $ repkgs seed …                       # rebuild and upload the bootstrap seed
-$ repkgs bootstrap ghc riscv64-linux  # cross-build a -bootstrap package's binary and upload it
+$ repkgs bootstrap --cpus riscv64 ghc # cross-build a -bootstrap package's binary and upload it
 ```
 
 ## Files
 
-`repkgs` is the entry point, `nix.nu` what all subcommands share (nix flags, eval helpers, cache
-socket), `dev.nu` is `repkgs dev`. Comments in dev.nu explain how it reuses the derivation's own
-script and resolves content-addressed inputs.
+`main.luau` has the subcommands, `nix.luau` what they share (nix flags, eval helpers, cache socket).
+`dev.luau` is `repkgs dev`: its comments explain how it runs the derivation's own builder and
+resolves content-addressed inputs. `options.luau` and `upload.luau` (`seed`, `bootstrap`) are the
+other long ones. `../cli.luau` parses the command line, also that of uptrack. All of it runs in
+`luau-host` (nix/luau.nix), which the shell has on PATH.
