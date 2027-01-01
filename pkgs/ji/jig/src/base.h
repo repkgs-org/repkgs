@@ -45,6 +45,8 @@ auto ReadFile(const fs::path& path) -> std::optional<std::string>;
 // parallel make) must never see it truncated in place. The temp name starts with a dot so
 // build-system globs on the real name ($(wildcard *.dt)) do not pick it up.
 auto WriteFile(const fs::path& path, std::string_view data) -> bool;
+// one write at the end of the file, whole: the parallel jigs of a build all append to one log
+void AppendLine(const std::string& path, std::string_view line);
 
 auto Env(const char* name, std::string_view fallback = {}) -> std::string;
 // first `name` on PATH (name itself if it has a directory part or is not found)
