@@ -1,0 +1,11 @@
+--- a/src/filemanager.cpp
++++ b/src/filemanager.cpp
+@@ -1440,6 +1440,8 @@
+     }
+     std::string out(info.dli_fname);
+     constexpr char dir_sep = '/';
++    // a RUNPATH entry with a trailing slash gives lib//libproj.so: one component, not two
++    out = replaceAll(out, "//", "/");
+     // "optimization" for cmake builds where RUNPATH is set to ${prefix}/lib
+     out = replaceAll(out, "/bin/../", "/");
+ #ifdef __linux

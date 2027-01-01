@@ -1,0 +1,112 @@
+--- a/src/H5build_settings.cmake.c.in
++++ b/src/H5build_settings.cmake.c.in
+@@ -27,7 +27,7 @@
+     "                    Host system: @CMAKE_HOST_SYSTEM@\n"
+     "              Uname information: @CMAKE_SYSTEM_NAME@\n"
+     "                       Byte sex: @BYTESEX@\n"
+-    "             Installation point: @CMAKE_INSTALL_PREFIX@\n"
++    "             Installation point: (relocatable)\n"
+     "\n"
+     "Compiling Options:\n"
+     "------------------\n"
+@@ -45,14 +45,14 @@
+     "                     H5_LDFLAGS: @H5_LDFLAGS@\n"
+     "                     AM_LDFLAGS: @AM_LDFLAGS@\n"
+     "                Extra libraries: @LINK_LIBS@\n"
+-    "                       Archiver: @CMAKE_AR@\n"
++    "                       Archiver: (not recorded)\n"
+     "                       AR_FLAGS: \n"
+-    "                         Ranlib: @CMAKE_RANLIB@\n"
++    "                         Ranlib: (not recorded)\n"
+     "\n"
+     "Languages:\n"
+     "----------\n"
+     "                              C: YES\n"
+-    "                     C Compiler: @CMAKE_C_COMPILER@ @CMAKE_C_COMPILER_VERSION@\n"
++    "                     C Compiler: @CMAKE_C_COMPILER_ID@ @CMAKE_C_COMPILER_VERSION@\n"
+     "                       CPPFLAGS: @CPPFLAGS@\n"
+     "                    H5_CPPFLAGS: @H5_CPPFLAGS@\n"
+     "                    AM_CPPFLAGS: @AM_CPPFLAGS@\n"
+@@ -64,7 +64,7 @@
+     "\n"
+     "\n"
+     "                        Fortran: @HDF5_BUILD_FORTRAN@\n"
+-    "               Fortran Compiler: @CMAKE_Fortran_COMPILER@ @CMAKE_Fortran_COMPILER_VERSION@\n"
++    "               Fortran Compiler: @CMAKE_Fortran_COMPILER_ID@ @CMAKE_Fortran_COMPILER_VERSION@\n"
+     "                  Fortran Flags: @CMAKE_Fortran_FLAGS@\n"
+     "               H5 Fortran Flags: @HDF5_CMAKE_Fortran_FLAGS@\n"
+     "               AM Fortran Flags: @AM_FCFLAGS@\n"
+@@ -73,7 +73,7 @@
+     "               Module Directory: @CMAKE_Fortran_MODULE_DIRECTORY@\n"
+     "\n"
+     "                            C++: @HDF5_BUILD_CPP_LIB@\n"
+-    "                   C++ Compiler: @CMAKE_CXX_COMPILER@ @CMAKE_CXX_COMPILER_VERSION@\n"
++    "                   C++ Compiler: @CMAKE_CXX_COMPILER_ID@ @CMAKE_CXX_COMPILER_VERSION@\n"
+     "                      C++ Flags: @CMAKE_CXX_FLAGS@\n"
+     "                   H5 C++ Flags: @HDF5_CMAKE_CXX_FLAGS@\n"
+     "                   AM C++ Flags: @AM_CXXFLAGS@\n"
+@@ -81,7 +81,7 @@
+     "             Static C++ Library: @H5_ENABLE_STATIC_LIB@\n"
+     "\n"
+     "                           Java: @HDF5_BUILD_JAVA@\n"
+-    "                  Java Compiler: @CMAKE_Java_COMPILER@ @Java_VERSION@\n"
++    "                  Java Compiler: Java @Java_VERSION@\n"
+     "\n"
+     "\n"
+     "Features:\n"
+--- a/src/libhdf5.settings.cmake.in
++++ b/src/libhdf5.settings.cmake.in
+@@ -9,7 +9,7 @@
+                     Host system: @CMAKE_HOST_SYSTEM@
+               Uname information: @CMAKE_SYSTEM_NAME@
+                        Byte sex: @BYTESEX@
+-             Installation point: @CMAKE_INSTALL_PREFIX@
++             Installation point: (relocatable)
+ 
+ Compiling Options:
+ ------------------
+@@ -27,14 +27,14 @@
+                      H5_LDFLAGS: @H5_LDFLAGS@
+                      AM_LDFLAGS: @AM_LDFLAGS@
+                 Extra libraries: @LINK_LIBS@
+-                       Archiver: @CMAKE_AR@
++                       Archiver: (not recorded)
+                        AR_FLAGS:
+-                         Ranlib: @CMAKE_RANLIB@
++                         Ranlib: (not recorded)
+ 
+ Languages:
+ ----------
+                               C: YES
+-                     C Compiler: @CMAKE_C_COMPILER@ @CMAKE_C_COMPILER_VERSION@
++                     C Compiler: @CMAKE_C_COMPILER_ID@ @CMAKE_C_COMPILER_VERSION@
+                        CPPFLAGS: @CPPFLAGS@
+                     H5_CPPFLAGS: @H5_CPPFLAGS@
+                     AM_CPPFLAGS: @AM_CPPFLAGS@
+@@ -45,7 +45,7 @@
+                Static C Library: @H5_ENABLE_STATIC_LIB@
+ 
+                         Fortran: @HDF5_BUILD_FORTRAN@
+-               Fortran Compiler: @CMAKE_Fortran_COMPILER@ @CMAKE_Fortran_COMPILER_VERSION@
++               Fortran Compiler: @CMAKE_Fortran_COMPILER_ID@ @CMAKE_Fortran_COMPILER_VERSION@
+                   Fortran Flags: @CMAKE_Fortran_FLAGS@
+                H5 Fortran Flags: @HDF5_CMAKE_Fortran_FLAGS@
+                AM Fortran Flags: @AM_FCFLAGS@
+@@ -54,7 +54,7 @@
+                Module Directory: @CMAKE_Fortran_MODULE_DIRECTORY@
+ 
+                             C++: @HDF5_BUILD_CPP_LIB@
+-                   C++ Compiler: @CMAKE_CXX_COMPILER@ @CMAKE_CXX_COMPILER_VERSION@
++                   C++ Compiler: @CMAKE_CXX_COMPILER_ID@ @CMAKE_CXX_COMPILER_VERSION@
+                       C++ Flags: @CMAKE_CXX_FLAGS@
+                    H5 C++ Flags: @HDF5_CMAKE_CXX_FLAGS@
+                    AM C++ Flags: @AM_CXXFLAGS@
+@@ -62,7 +62,7 @@
+              Static C++ Library: @H5_ENABLE_STATIC_LIB@
+ 
+                            JAVA: @HDF5_BUILD_JAVA@
+-                  JAVA Compiler: @CMAKE_Java_COMPILER@ @Java_VERSION@
++                  JAVA Compiler: Java @Java_VERSION@
+ 
+ Features:
+ ---------
