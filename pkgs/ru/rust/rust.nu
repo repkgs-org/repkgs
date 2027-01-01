@@ -81,10 +81,10 @@ export def install []: nothing -> nothing {
   rm -f ...(files $"($c.out)/lib/rustlib/{install.log,uninstall.sh,manifest-*,components,rust-installer-version}")
 }
 
-# a cross llvm's own llvm-config is a target binary, host/llvm-config runs here (llvm/package.nix)
+# a cross llvm's own llvm-config is a target binary, libexec/llvm-config runs here (llvm/package.nix)
 def llvm-config [c: record]: nothing -> string {
   let root = (dep-root llvm22 'libLLVM')
-  if $c.platform.cross { $"($root)/host/llvm-config" } else { $"($root)/bin/llvm-config" }
+  if $c.platform.cross { $"($root)/libexec/llvm-config" } else { $"($root)/bin/llvm-config" }
 }
 
 # cross: the build machine's stage tools and build scripts link with its cc (and the stage1

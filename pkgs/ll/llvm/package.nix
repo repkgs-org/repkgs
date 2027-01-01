@@ -22,7 +22,7 @@ package {
   ];
   cmake.defs =
     import ./defs.nix
-    # the nested NATIVE configure (tblgen, host/llvm-config): build cc, static so no build-machine
+    # the nested NATIVE configure (tblgen, libexec/llvm-config): build cc, static so no build-machine
     # store path lands in $out, and dylib + triple so its llvm-config answers like the target's
     // {
       CROSS_TOOLCHAIN_FLAGS_NATIVE = when platform.cross (
@@ -45,8 +45,8 @@ package {
       name = "llvm-config-host";
       run = ''
         x cmake --build NATIVE --target llvm-config
-        mkdir $"($c.out)/host"
-        cp NATIVE/bin/llvm-config $"($c.out)/host/llvm-config"
+        mkdir $"($c.out)/libexec"
+        cp NATIVE/bin/llvm-config $"($c.out)/libexec/llvm-config"
       '';
     }
   ];

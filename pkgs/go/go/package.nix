@@ -13,7 +13,6 @@ package {
       name = "build";
       run = ''
         $env.GOROOT_BOOTSTRAP = $"(which go | get 0.path | path dirname)/.."
-        $env.GOROOT_FINAL = $c.out
         $env.GOCACHE = $"($c.build)/go-cache"
         $env.GOFLAGS = "-trimpath"
         # a GNU build-id for finish.nu's debug split
@@ -28,7 +27,6 @@ package {
         cd src
         x sh make.bash
         cd ..
-        mkdir $c.out
         # pkg/obj and the bootstrap dist tool are build leftovers
         rm -rf pkg/obj pkg/bootstrap
         if $c.platform.cross {
@@ -37,9 +35,17 @@ package {
           mv ...(glob $"bin/($t)/*") bin/
           rm -rf $"bin/($t)"
         }
-        for d in [bin pkg src lib misc go.env VERSION] { ^cp -r $d $c.out }
+        # GOROOT is share/go: go finds it from its own real path, past the link in bin/
+        let root = $"($c.out)/share/go"
+        mkdir $root $"($c.out)/bin"
+        for d in [bin pkg src lib misc go.env VERSION] { ^cp -r $d $root }
         # testdata: 40MB nothing at runtime reads
-        for t in (glob $"($c.out)/src/**/testdata") { rm -rf $t }
+        for t in (glob $"($root)/src/**/testdata") { rm -rf $t }
+        for b in [go gofmt] {
+          let exe = $"share/go/bin/($b)($c.platform.ext.exe)"
+          # a Windows store holds no links, and a copy in bin/ would not find GOROOT
+          if $c.platform.os == "windows" { write-launcher $b $"($c.out)/($exe)" [] } else { ^ln -s $"../($exe)" $"($c.out)/bin/($b)" }
+        }
       '';
     }
   ];

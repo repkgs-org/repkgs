@@ -29,6 +29,12 @@ package {
     "lib"
     "release"
   ];
+  # java.home is the root: the launcher and libjvm look for these beside lib/
+  rootEntries = [
+    "conf"
+    "jmods"
+    "release"
+  ];
   bin = [
     "java"
     "javac"

@@ -24,5 +24,9 @@ package {
     "crt"
     "sdk"
   ];
+  rootEntries = [
+    "crt"
+    "sdk"
+  ];
   exports = false;
 }

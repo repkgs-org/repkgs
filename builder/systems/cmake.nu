@@ -56,7 +56,8 @@ export def configure []: nothing -> nothing {
   # build cache: CMakeCache.txt's INTERNAL entries (check_*, try_compile, pkg_check_modules) become
   # the next same-key build's initial cache. The key pins sources, flags, dependencies and prefix,
   # so they are carried whole, paths included
-  let key = (build-cache key cmake (files $"($srcdir)/**/{CMakeLists.txt,*.cmake}") [$o.generator ...$args])
+  # SYSROOT_LIBS by content: its path changes with each edit in builder/
+  let key = (build-cache key cmake [...(files $"($srcdir)/**/{CMakeLists.txt,*.cmake}") $SYSROOT_LIBS] [$o.generator ...($args | str replace $SYSROOT_LIBS "")])
   let init = $"($c.build)/probe-init.cmake"
   let had = (build-cache restore $key $init)
   note cmake-probes (if $had { "restored" } else { "cold" })

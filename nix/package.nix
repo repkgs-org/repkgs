@@ -79,6 +79,8 @@ let
     "install"
     "links"
     "completions"
+    # names at the root of the output beside bin, lib, … (finish.nu layout-check)
+    "rootEntries"
   ];
 
   # the part of every derivation that is the same across the set: built once

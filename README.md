@@ -174,7 +174,9 @@ relocatable. `install."bin/deno" = "deno"` copies files with no phases at all.
 completions to their standard directories (`nu` to nushell's vendor autoload).
 `exports.propagate = [ pkgs.pcre2 ]` is for a library whose users must also see another, a
 `Requires:` line in its .pc file. `exports = false` marks toolchains and applications that
-nothing links against.
+nothing links against. The root of an output holds only `bin`, `lib`, `libexec`, `share`, `etc`,
+`include` and `nix-support`; `rootEntries = [ "conf" ]` declares another name for a package that
+cannot do without (`true`: any name).
 
 ## Keeping it current
 

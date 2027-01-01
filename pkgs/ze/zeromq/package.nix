@@ -17,6 +17,8 @@ package {
     WITH_LIBSODIUM = true;
     ENABLE_CURVE = true;
     # IPC (AF_UNIX) on windows needs the bundled wepoll, select cannot do it
+    # on windows the default is CMake/ at the root
+    ZEROMQ_CMAKECONFIG_INSTALL_DIR = when (platform.os == "windows") "lib/cmake/ZeroMQ";
     POLLER = when (platform.os == "windows") "epoll";
   };
   dependencies = [ pkgs.libsodium ];

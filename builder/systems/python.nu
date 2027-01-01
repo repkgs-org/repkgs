@@ -19,6 +19,10 @@ export def tool-site-packages []: nothing -> list<string> {
 export def --env setup []: nothing -> nothing {
   let c = (ctx)
   load-env {PYTHONDONTWRITEBYTECODE: "1", PIP_NO_INDEX: "1"}
+  # cross: setuptools takes the suffix of C modules (.cpython-314-x86_64-linux-gnu.so) from the
+  # build machine's python, and the target's python does not look for that name. Each python also
+  # loads the plain one
+  if $c.platform.cross { $env.SETUPTOOLS_EXT_SUFFIX = (if $c.platform.os == "windows" { ".pyd" } else { ".so" }) }
   # python deps and build backends are packages with a site-packages dir. The source tree comes
   # last so a backend can build itself (flit_core, setuptools) before any of the stack exists
   let root = (project-dir python)
