@@ -89,6 +89,7 @@ let
       pkgs.expat
       pkgs.sqlite
       pkgs.mpdecimal
+      pkgs.zstd # compression.zstd
     ];
     buildDependencies = on platform.cross [ buildPkgs.cpython ];
     bin = [ (if msvc then "python" else "python3") ];
