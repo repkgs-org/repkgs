@@ -1,10 +1,18 @@
-# bundle drv: a package's output as one self-contained tree (builder/bundle.nu), for
-# `repkgs bootstrap`. Nix supplies the closure and checks that no store reference is left.
+# A package's output as one self-contained tree (builder/bundle.luau), for `repkgs bootstrap`. Nix supplies the
+# closure and checks that no store reference is left
 {
-  nu,
+  luau,
   tools,
   tree,
 }:
+let
+  # bundle.luau only requires modules at the top level of builder/
+  modules = builtins.path {
+    path = tree;
+    name = "bundle";
+    filter = p: type: type == "regular" && builtins.match ".*\\.luau" p != null;
+  };
+in
 drv:
 derivation {
   name = "${drv.name}-bundle";
@@ -13,15 +21,8 @@ derivation {
   __contentAddressed = true;
   outputHashMode = "recursive";
   outputHashAlgo = "sha256";
-  builder = "${nu}/bin/nu";
-  args = [
-    "--no-config-file"
-    "--include-path=${tree}"
-    (builtins.path {
-      path = tree + "/bundle.nu";
-      name = "bundle.nu";
-    })
-  ];
+  builder = "${luau}/bin/luau-host";
+  args = [ "${modules}/bundle.luau" ];
   package = drv;
   exportReferencesGraph.closure = [ drv ];
   outputChecks.out.allowedReferences = [ ];

@@ -3,3 +3,4 @@ result-*
 pkgs/ji/jig/build/
 .direnv
 !/.envrc
+__pycache__/

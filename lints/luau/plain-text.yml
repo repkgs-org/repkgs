@@ -1,0 +1,21 @@
+# A pattern used for plain text breaks at the first unescaped dot, and the second result of gsub easily becomes
+# an extra argument
+id: plain-text
+language: luau
+severity: error
+message: "plain text needs no pattern: strings.starts, ends, cut_start, cut_end, replace, basename. With a pattern: strings.gsub"
+files: ["**/*.luau"]
+ignores: ["builder/strings.luau", "**/tests/**", "tests/**"]
+rule:
+  kind: call_stmt
+  any:
+    - all:
+        - has: { field: invoked, regex: '^string\.gsub$' }
+        # Here the count of gsub is what the caller wants
+        - not: { inside: { stopBy: end, kind: local_var_stmt, regex: '^local _, ' } }
+    - all:
+        - has: { field: invoked, regex: '^string\.match$' }
+        - regex: '"(\^([^\[\]%.()*+?$^"-]|%[^\w"])*|([^\[\]%.()*+?$^"-]|%[^\w"])*\$|\[\^/\]\*\$)"\)$'
+    - all:
+        - has: { field: invoked, regex: '^strings\.gsub$' }
+        - regex: ', "\^?([^\[\]%.()*+?$^"-]|%[^\w"])*\$?", ""\)$'

@@ -1,55 +1,41 @@
-# `nix fmt` or `nix-shell --run treefmt` formats, `treefmt --ci` is the check. Built with nixpkgs'
-# `treefmt.withConfig` so every tool is pinned here and shell.nix only carries the wrapper.
+# `nix fmt` or `nix-shell --run treefmt` formats the tree, `treefmt --ci` only checks it. Every tool comes from
+# the pinned nixpkgs
 {
   pkgs,
-  # nix/checks.nix: inside a build there is no evaluator for package-scripts (it instantiates the set)
+  # nix/checks.nix sets this to false, because the lint of inline phases evaluates the set. Its own check
+  # `phases` runs that lint
   evaluates ? true,
 }:
 let
   llvm = pkgs.llvmPackages_23;
-  # nu's own parser/type checker over each file (authoritative). Fails on any error diagnostic.
-  # cell-path-types: `$rec.field` takes the field's declared type instead of `any`, so typed
-  # records are checked where they are used, not just where they are built
-  nu-typecheck = pkgs.writeShellScript "nu-typecheck" ''
-    status=0
-    for f in "$@"; do
-      out=$(${pkgs.nushell}/bin/nu --no-config-file --include-path "$PWD/builder:$PWD/tests/builder/lib:$PWD/pkgs/up/uptrack/src" "--experimental-options=[cell-path-types]" --ide-check 50 "$f" | ${pkgs.jq}/bin/jq -r 'select(.type == "diagnostic" and .severity == "Error") | "\(.span.start): \(.message)"')
-      if [ -n "$out" ]; then printf '%s:\n%s\n' "$f" "$out" >&2; status=1; fi
-    done
-    exit $status
+  # Must be the same version as the host that runs the files. Reads .luaurc
+  luau = import ./nix/luau.nix { inherit pkgs; };
+  locks = pkgs.writeShellScript "locks" ''
+    PATH=${luau}/bin:$PATH exec luau-host pkgs/up/uptrack/src/main.luau normalize "$@"
   '';
-  # statix checks one path per call
+  phases = pkgs.writeShellScript "phases" ''
+    PATH=${luau}/bin:$PATH exec luau-host lints/phases.luau "$@"
+  '';
+  # statix only takes one path
   statix-each = pkgs.writeShellScript "statix-each" ''
     status=0
     for f in "$@"; do ${pkgs.statix}/bin/statix check -c ${./statix.toml} "$f" || status=1; done
     exit $status
   '';
-  # ast-grep: nu via the tree-sitter grammar nushell maintains (lints/nu/), nix is built in (lints/nix/)
+  # ast-grep knows Nix, but needs a grammar for Luau
   sgconfig = pkgs.writeText "sgconfig.yml" (
     builtins.toJSON {
       ruleDirs = [
-        "${./lints/nu}"
+        "${./lints/luau}"
         "${./lints/nix}"
       ];
-      customLanguages.nu = {
-        libraryPath = "${pkgs.tree-sitter-grammars.tree-sitter-nu}/parser";
-        extensions = [ "nu" ];
+      customLanguages.luau = {
+        libraryPath = "${pkgs.tree-sitter-grammars.tree-sitter-luau}/parser";
+        extensions = [ "luau" ];
         expandoChar = "_";
       };
-      # the scripts of nuFiles that have no extension. ast-grep matches these on the file name only
-      languageGlobs.nu = [
-        "**/uptrack"
-        "**/repkgs"
-        "**/target-test"
-      ];
     }
   );
-  nuFiles = [
-    "*.nu"
-    "pkgs/up/uptrack/src/uptrack"
-    "tools/repkgs/repkgs"
-    "tools/target-test"
-  ];
 in
 pkgs.treefmt.withConfig {
   settings = {
@@ -85,15 +71,29 @@ pkgs.treefmt.withConfig {
         command = "${llvm.clang-tools}/bin/clang-format";
         options = [ "-i" ];
         includes = [
-          "pkgs/*/*/src/*.cc"
-          "pkgs/*/*/src/*.h"
-          "pkgs/*/*/src/*.c"
+          "*.c"
+          "*.cc"
+          "*.cpp"
+          "*.h"
         ];
+        # libc++'s template, as cmake fills it
+        excludes = [ "pkgs/ll/llvm/config_site.h" ];
       };
-      # check only: clang-tidy with /.clang-tidy, warnings are errors
+      # Only checks, with the nearest .clang-tidy
       cpp-tidy = {
         command = "${import ./pkgs/ji/jig/tidy.nix { inherit pkgs llvm; }}/bin/jig-tidy";
-        includes = [ "pkgs/*/*/src/*.cc" ];
+        includes = [
+          "*.cc"
+          "*.cpp"
+        ];
+      };
+      shellcheck = {
+        command = "${pkgs.shellcheck}/bin/shellcheck";
+        # Follows the `source=` directives, from the root of the tree
+        options = [ "--external-sources" ];
+        includes = [
+          "*.sh"
+        ];
       };
       python = {
         command = "${pkgs.ruff}/bin/ruff";
@@ -114,39 +114,41 @@ pkgs.treefmt.withConfig {
         includes = [ "*.toml" ];
         excludes = [ "locks/*.toml" ];
       };
-      # one entry per line, sorted, so additions merge textually (.gitattributes merge=union)
+      # One sorted entry per line, so that additions merge as text (merge=union in .gitattributes)
       locks = {
-        command = "${pkgs.nushell}/bin/nu";
-        options = [
-          "--no-config-file"
-          "pkgs/up/uptrack/src/locks.nu"
-        ];
+        command = "${locks}";
         includes = [ "locks/*.toml" ];
       };
-      # nu has no stable formatter, this only checks (parse + types with the nu that runs builds).
-      nu-typecheck = {
-        command = "${nu-typecheck}";
-        includes = nuFiles;
+      luau = {
+        command = "${pkgs.stylua}/bin/stylua";
+        # Prefers `run { w "make install", dir }` over parentheses
+        options = [ "--call-parentheses=None" ];
+        includes = [ "*.luau" ];
       };
-      # the nu that package.nix assembles from package.nix, its modules and the build systems
-      package-scripts = pkgs.lib.mkIf evaluates {
-        command = "${pkgs.nushell}/bin/nu";
-        options = [
-          "--no-config-file"
-          "lints/package-scripts.nu"
-        ];
+      luau-check = {
+        command = "${luau}/bin/luau-analyze";
+        options = [ "--formatter=gnu" ];
+        includes = [ "*.luau" ];
+      };
+      # The Luau in `phases` of package.nix, and the options of the build systems
+      luau-phases = pkgs.lib.mkIf evaluates {
+        command = "${phases}";
         includes = [
           "pkgs/*/*/package.nix"
+          "tests/builder/*/package.nix"
         ];
       };
-      nu-ast-grep = {
+      ast-grep = {
         command = "${pkgs.ast-grep}/bin/ast-grep";
         options = [
           "scan"
           "--config=${sgconfig}"
           "--report-style=short"
         ];
-        includes = nuFiles ++ [ "pkgs/*/*/*.nix" ];
+        includes = [
+          "*.luau"
+          "pkgs/*/*/*.nix"
+        ];
       };
     };
   };

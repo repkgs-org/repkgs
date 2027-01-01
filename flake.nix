@@ -1,8 +1,8 @@
-# nixbot builds .#checks (nix/checks.nix), .#packages is the whole set. The package set itself is
-# default.nix and takes no inputs; nixpkgs is what treefmt and the seed build already use.
+# nixbot builds `checks` (nix/checks.nix), `packages` is the whole set. default.nix takes no inputs. nixpkgs is
+# only for development tools, the seed and the patched Nix
 {
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-  # only herculesCI/effects-lib.nix: as a flake it would lock its own inputs here
+  # Only provides herculesCI/effects-lib.nix. As a flake it would add its own inputs to our lock file
   inputs.nixbot = {
     url = "github:Mic92/nixbot";
     flake = false;
@@ -11,7 +11,7 @@
   outputs =
     { nixpkgs, nixbot, ... }:
     let
-      # aarch64-linux once its seed nar is uploaded (pkgs/se/seed/upload.nu)
+      # The build machines that CI covers
       systems = [ "x86_64-linux" ];
       each = f: nixpkgs.lib.genAttrs systems f;
     in
@@ -24,8 +24,7 @@
           nix = import ./nix/nix { pkgs = nixpkgs.legacyPackages.${system}; };
         }
       );
-      # `repkgs.lib.<system>.mkShell { packages = [ … ]; }` for a flake that wants a dev shell of
-      # this set's tools. Per system, because a package of the set is.
+      # For flakes that want a shell with this set's tools: `repkgs.lib.<system>.mkShell { packages = [ … ]; }`
       lib = each (
         system:
         let

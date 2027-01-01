@@ -1,0 +1,17 @@
+# b.try is for programs whose failure is a valid answer. Their output means nothing without the exit code
+id: try-unchecked
+language: luau
+severity: error
+message: "`b.try` without a look at `.code`: bind the result and test it, or use b.run / b.output, which stop"
+utils:
+  try-call:
+    kind: call_stmt
+    has: { field: invoked, regex: '\.try$' }
+rule:
+  any:
+    - kind: var
+      regex: '\.(out|err)$'
+      has: { matches: try-call }
+    # b.try as a statement of its own
+    - matches: try-call
+      inside: { any: [{ kind: chunk }, { kind: block }] }
