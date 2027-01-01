@@ -1,7 +1,7 @@
 # What CI builds for one build machine: every supported package of the set as `pkg-<name>`
 # and per other platform as `<platform>-<name>`, separate test suites (tests.separate) as
-# `tests-<name>`, tests/builder as `builder-*`, treefmt and the
-# seed. x86_64-windows-msvc is not in the default list: the SDK under its toolchain is unfree
+# `tests-<name>`, tests/builder as `builder-*`, `profile` (all packages in one tree), treefmt and
+# the seed. x86_64-windows-msvc is not in the default list: the SDK under its toolchain is unfree
 # and stays out of the public cache. flake.nix maps this over its systems as `checks`;
 # `nix-build nix/checks.nix` without flakes, `-A pkg-jq` for one.
 {
@@ -32,11 +32,31 @@ let
   separateTests = lib.concatMapAttrs (n: p: if p ? tests then { ${n} = p.tests; } else { }) (
     supported (setFor system)
   );
+  # second versions, for a build only: same files by design. And two that clash with another package
+  notInProfile =
+    n:
+    lib.hasSuffix "-bootstrap" n
+    || lib.elem n [
+      "clang21"
+      "flang" # flang-rt has bin/flang too, the one that links
+      "jdk" # lib/ is part of java.home and has a libzip.so of its own
+      "lld21"
+      "llvm21"
+      "llvm22"
+      "rust-bootstrap-std"
+      "rust-std"
+    ];
 in
 lib.mergeAttrsList (map forPlatform platforms)
 // prefixed "tests-" separateTests
 // prefixed "builder-" (import ../tests/builder { inherit system; })
 // {
+  # what `nix profile` does with packages: a file that two of them have is an error
+  profile = pkgs.buildEnv {
+    name = "profile-check";
+    checkCollisionContents = false; # `nix profile` refuses equal files too
+    paths = lib.attrValues (lib.filterAttrs (n: _: !notInProfile n) (supported (setFor system)));
+  };
   openssl = import ../tests/openssl.nix { inherit system; };
   libcap = import ../tests/libcap.nix { inherit system; };
   uptrack = import ../tests/uptrack.nix { inherit system; };
