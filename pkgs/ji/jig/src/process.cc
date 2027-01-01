@@ -1,5 +1,6 @@
 #include "process.h"
 
+#include <fcntl.h>
 #include <stdlib.h>  // NOLINT(modernize-deprecated-headers): setenv/unsetenv are POSIX, not <cstdlib>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -48,7 +49,8 @@ Slot::~Slot() {
   }
 }
 
-auto Run(const std::string& program, std::span<const std::string> args, StderrMode stderr_mode) -> RunResult {
+auto Run(const std::string& program, std::span<const std::string> args, StderrMode stderr_mode,
+         const fs::path* stdout_file) -> RunResult {
   bool capture_stderr = stderr_mode != StderrMode::kInherit;
   const int captured_fd = stderr_mode == StderrMode::kCaptureStdout ? STDOUT_FILENO : STDERR_FILENO;
   std::array<int, 2> pipe_fds{-1, -1};
@@ -57,6 +59,13 @@ auto Run(const std::string& program, std::span<const std::string> args, StderrMo
   }
   UniqueFd read_end(pipe_fds.at(0));
   UniqueFd write_end(pipe_fds.at(1));
+  UniqueFd stdout_fd;
+  if (stdout_file != nullptr) {
+    stdout_fd = UniqueFd(::open(stdout_file->c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644));
+    if (!stdout_fd.valid()) {
+      return RunResult{.status = kExecFailedStatus, .stderr_text = "jig: cannot create a stdout file\n"};
+    }
+  }
 
   // execvp wants char* const[]. The strings outlive the child image swap, so copies suffice
   std::vector<std::string> storage;
@@ -79,6 +88,9 @@ auto Run(const std::string& program, std::span<const std::string> args, StderrMo
       ::dup2(write_end.get(), captured_fd);
       read_end.Reset();
       write_end.Reset();
+    }
+    if (stdout_fd.valid()) {
+      ::dup2(stdout_fd.get(), STDOUT_FILENO);
     }
     ::execvp(program.c_str(), argv.data());
     _exit(kExecFailedStatus);
