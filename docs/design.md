@@ -13,7 +13,7 @@ ELF post-processor, **jigd** the per-machine daemon behind it (compile cache, bu
    against nixpkgs on the shared packages in [eval.md](eval.md).
 2. **Relocatable outputs.** No output contains its own store path. Every derivation is
    content-addressed, so early cut-off works by default, and a closure runs from any directory.
-3. **Nushell builders.** Structured data, real errors, and a seed of a few static binaries.
+3. **Luau builders.** Structured data, types, real errors, and a seed of a few static binaries.
 4. **One toolchain.** One LLVM targets every platform. Cross is an argument to the set.
 5. **A compile cache under Nix.** Editing a recipe recompiles what changed, not everything after it.
 
@@ -22,18 +22,19 @@ nothing fetched at eval time. glibc everywhere, musl only in the seed and stage0
 the seed and provides dev tools, nothing else. Not goals: NixOS modules, nixpkgs compatibility,
 full-source bootstrap, GCC.
 
-Build machines are x86_64- and aarch64-linux. riscv64, loongarch64, ppc64le, Windows (MSVC ABI
-over Microsoft's CRT and SDK) and macOS (Apple's SDK, `ld64.lld`) are cross targets. For the two
-non-Linux ones only compiler-rt is ours. The CPU baseline (x86-64-v3, armv8.2-a+lse, rv64gc) is
-part of the platform and injected by jig, so no package carries `-march`.
+Build machines are x86_64- and aarch64-linux. riscv64, loongarch64, ppc64le, Windows (MSVC ABI over
+Microsoft's CRT and SDK, or mingw-w64 on UCRT) and macOS (Apple's SDK, `ld64.lld`) are cross
+targets. For MSVC and macOS only compiler-rt is ours, for mingw also libc++. The CPU baseline
+(x86-64-v3, armv8.2-a+lse, rv64gc) is part of the platform and injected by jig, so no package
+carries `-march`.
 
 ## Evaluation
 
 A package is a function returning a small attrset, the *spec*. `nix/package.nix` checks it
-(unknown field, unknown or mistyped option → error) and makes one derivation whose builder is
-`nu -c <script>`, with everything that is not a dependency in one JSON attribute. No
-`callPackage`/`mkDerivation`/module layers, no per-package fixpoint: 1000 packages evaluate in
-0.36 s and 10 MB, native or cross.
+(unknown field, build system or phase → error) and makes one derivation whose builder is
+`luau-host builder/main.luau`, with everything that is not a dependency in one JSON attribute. No
+`callPackage`/`mkDerivation`/module layers, no per-package fixpoint. [eval.md](eval.md) has
+measurements.
 
 ```
 pkgs/zl/zlib/package.nix     attribute = directory name, two-letter shards
@@ -42,7 +43,7 @@ pkgs/cp/cpython314/          another major version is another package, pkgs/alia
 ```
 
 `import ./. { platform }` lists `pkgs/` and calls each `package.nix` with what it names
-(`package variant pkgs buildPkgs platform fetch sources toolchain`). It is lazy: `nix-build -A jq`
+(the names are in `scope` and `callWith` of `nix/set.nix`). It is lazy: `nix-build -A jq`
 reads one file. `buildPkgs` is the build machine's set. Another platform is another import.
 
 Every package exists on every platform. `pkg.supported` says whether it is *for* it, without
@@ -99,15 +100,17 @@ import ./. {
 
 The package reads values back, so a dependency and the configure flag that goes with it stay
 together in package.nix. A feature's type is its default's type, `values` limits a string or a
-list's elements. Prefer those over booleans when a choice has more than two answers. Resolution is default,
-then the set-wide `features` argument, then `overrides.<pkg>.features`. A wrong type, a value
-outside `values` or an undeclared name is an eval error. The resolved set is part of the
-derivation and readable as `pkgs.curl.features`. Packages without `features` pay nothing.
+list's elements. Prefer those over booleans when a choice has more than two answers. Resolution is
+default, then the set-wide `features` argument, then `overrides.<pkg>.features`. A wrong type or a
+value outside `values` is an eval error, and so is an undeclared name in `overrides`. In the
+set-wide argument an undeclared name is ignored. The resolved set is part of the derivation and
+readable as `pkgs.curl.features`. Packages without `features` pay nothing.
 
 ## Sources and lock files
 
-`sources.toml` → a fixed-output fetch named after the URL, so a bumped version with a stale hash
-is an error, not the old tarball. Archives are unpacked once into the store.
+`sources.toml` → a fixed-output fetch named after the URL and version, so a bumped version with a
+stale hash is an error, not the old tarball. Only the name of the seed is fixed. Archives
+are unpacked once into the store.
 
 - **Upstream lock files are never copied or hashed.** `fetch.cargoVendor { source }` is a
   dynamic derivation: at build time a producer reads `Cargo.lock` from the fetched source and
@@ -117,12 +120,13 @@ is an error, not the old tarball. Archives are unpacked once into the store.
 - **Hashes a lock file lacks** (Go, Hackage, LuaRocks) live in one sorted `locks/<eco>.toml`,
   `merge=union`, filled by `uptrack lock`. A package's vendor derivation mentions only its subset.
 - **Native libraries behind locked deps** are decided when the package is pinned: uptrack reads
-  the lock files in the source it just hashed, looks the names up in `builder/sys-libs.nu`
+  the lock files in the source it just hashed, looks the names up in `builder/sys-libs.json`
   (openssl-sys -> openssl, mattn/go-sqlite3 -> sqlite) and writes `sys = [..]` into `[pin]`.
   package.nix adds those the set has on the platform as ordinary dependencies, so eval, `info`,
   `supported` and overrides see them, and ripgrep's package.nix still never lists pcre2. The
   build system checks the lock against `sys`, so a lock that gained a -sys crate since is an
-  error naming `repkgs update`, not a vendored copy.
+  error naming `repkgs update`, not a vendored copy. A name in `sys` without a package is an eval
+  error, unless `absent` in `sys-libs.json` lists it (jemalloc).
 - **Autoconf** probe results that are platform facts are pinned in `nix/config.site`.
 
 ## Relocatable outputs
@@ -135,9 +139,9 @@ reference scanner work unchanged.
 |---|---|
 | ELF NEEDED / RUNPATH | jig links with RUNPATH for exactly the dirs that satisfied a `-l`. `reloc-fixup` rewrites in place: NEEDED becomes `$ORIGIN/…/libfoo.so.1` (one `open` per library), RUNPATH keeps libc and `dlopen` dirs |
 | Mach-O LC_LOAD_DYLIB | dependents record each dylib's absolute install name at link time (`-headerpad_max_install_names`), `reloc-fixup` respells them and store LC_RPATHs `@loader_path/…`, re-signs ad hoc |
-| PT_INTERP | a 300-byte entry stub (`crt-interp`) maps ld.so relative to `/proc/self/exe`. glibc unmodified, 0.09 ms |
+| PT_INTERP | a small entry stub (`crt-interp`) maps ld.so relative to `/proc/self/exe` |
 | upstream binaries | `prebuilt = true`: formatelf implants the same stub and RUNPATH |
-| scripts, wrappers | `launch`: `bin/foo` hardlink + `bin/.foo.launch` record with `{root}` placeholders. No shebang patching, no makeWrapper |
+| scripts, wrappers | `launch`: `bin/foo` is a symlink to it (a copy on Windows), `bin/.foo.launch` a record with `{root}` placeholders that names the interpreter and environment. No makeWrapper |
 | glibc data, pkg-config, cmake | relative to `libc.so.6` (one patch), `${pcfiledir}`, native. `.la` deleted |
 | exported environment | `nix-support/exports.json` values with `{root}` |
 | compiled-in prefix | built under a scratch prefix that finish moves, leftovers are an error; reloc.h patch (openssl providers) |
@@ -168,15 +172,15 @@ output is an error, not a silent reference.
 
 ## Builders
 
-One nu process per build: `prepare` (env, unpack, patch), the package's phases, `finish`
-(checks, debug split, launchers, fixup, version test, `exports.json`). Build systems are nu
-modules exporting `setup configure build test install`. A package names them:
+One luau-host process per build (`builder/main.luau`): `prepare` (env, unpack, patch), the package's phases, `finish`
+(checks, debug split, launchers, fixup, version test, `exports.json`). Build systems are Luau
+modules that return `options setup workdir configure build test install`. A package names them:
 
 ```nix
 uses = [ "cmake" ];                                   # phases default to the build system's
-cmake.defs = { WITH_FOO = true; };                    # typed options, checked at eval
-phases.after."cmake.install" = [ { name = "x"; run = "<nu>"; } ]; # edits, or the whole list
-phases = [ "foo.gen" "cmake.build" ];                 # foo.<phase> lives in foo.nu beside package.nix
+cmake.defs = { WITH_FOO = true; };                    # typed options, checked by treefmt, CI and the build
+phases.after."cmake.install" = [ { name = "x"; run = "<luau>"; } ]; # edits, or the whole list
+phases = [ "foo.gen" "cmake.build" ];                 # foo.<phase> lives in foo.luau beside package.nix
 ```
 
 - **Dependencies contribute data, never behaviour.** Each output has a `nix-support/exports.json`
@@ -187,7 +191,7 @@ phases = [ "foo.gen" "cmake.build" ];                 # foo.<phase> lives in foo
 - **Cross is the build system's job**, from one platform record: `--host`/`--build` (always passed, even natively) + `config.site`, meson
   cross file, cmake toolchain file, `CARGO_TARGET_*`, `GOARCH`. Tests run under qemu.
 - **Hardening and reproducibility are compiler defaults.** jig adds `-O2 -g`, frame pointers and
-  the nixpkgs hardening set outside `CFLAGS`, so no Makefile drops them. `builder/hardening.nu`
+  the nixpkgs hardening set outside `CFLAGS`, so no Makefile drops them. `builder/hardening.luau`
   is the table, a platform or package turns names off (`cc.hardening.fortify = false`).
   `SOURCE_DATE_EPOCH`, prefix maps and fixed seeds cover reproducibility.
 - **Tests run**, in the build or as `<pkg>.tests` (`tests.separate`). Every `bin/x --version`
@@ -205,8 +209,8 @@ cache, so outputs are identical either way, verifiable with CA outputs.
 |---|---|
 | `cc -c` objects, probe links, real links (ELF) | compiler identity + normalised args + source, then the headers/libs actually read (`-MD`, lld `--dependency-file`) and the paths looked up but absent (our clang logs them to `$JIG_ABSENT_LOG`, so a header appearing earlier on the search path is a miss) as a manifest. Store paths are masked to content identity, so a rebuilt-identical toolchain still hits. The package's own `$out` hash is a placeholder in keys and stored objects and put back on replay, so a dependency bump alone does not recompile `-DPREFIX="$out"` code |
 | compile failures | replayed when all inputs are known (most of configure) |
-| rustc crates, Go actions, Haskell units | dep-info + `--extern` identities, Go's action IDs, cabal's unit id |
-| `config.cache`, cmake probe results, tool cache dirs | configure scripts + toolchain + deps + flags |
+| rustc crates, Go actions, Haskell units | dep-info (files, and variables read with `env!()`) + `--extern` identities, Go's action IDs, cabal's unit id + toolchain + deps + cc flags |
+| `config.cache`, cmake probe results, tool cache dirs | configure scripts + `config.site` + toolchain + deps + flags |
 
 jigd (Go) holds a bitcask-style object store (append-only packs, in-memory index, whole-pack
 eviction, `sendfile`), remembers store-file identities so hits do not rehash headers, and hands
@@ -217,7 +221,8 @@ bit-identical. The cost is trust: a cache writer can inject code, hence per user
 ## Toolchain, bootstrap, cross
 
 ```
-seed      static musl: nu, LLVM multicall (clang, lld, llvm-ar …), bsdtar, toybox, dash, make, python
+seed      static musl: LLVM multicall (clang, lld, llvm-ar …), bsdtar, toybox, dash, make, python
+→ static  musl and libc++, then luau-host and curl, with sh                        (seed clang)
 → stage0  musl headers → compiler-rt → musl → linux headers → libc++ → jig → cc     (build machine, seed clang)
 → stage1  the same chain with glibc → cc-boot → cmake → llvm: clang, lld, libLLVM.so  (build machine, seed clang)
 → stage2  linux headers → glibc → compiler-rt → libc++ → cc-<platform>              (per target, stage1's clang)
@@ -225,10 +230,11 @@ seed      static musl: nu, LLVM multicall (clang, lld, llvm-ar …), bsdtar, toy
 ```
 
 The seed's clang compiles stage0 and stage1 and nothing that reaches a package: stage1 exists to
-give our own clang (pkgs/ll/llvm/toolchain.nu, all targets, dynamically linked so plugins can load)
+give our own clang (pkgs/ll/llvm/toolchain.luau, all targets, dynamically linked so plugins can load)
 a glibc and libc++ to link against, and every target's runtime is then built by it. cmake, by its
-`./bootstrap`, is the one tool LLVM's build needs beyond the seed. Recipes are nu
-(`pkgs/*/bootstrap.nu`). musl, compiler-rt and the C++ runtimes compile from file lists without
+`./bootstrap`, is the one tool LLVM's build needs beyond the seed. Recipes are Luau
+(`pkgs/*/bootstrap.luau`), which runs in luau-host: that is why a static luau-host is built before
+stage0, with the shell of the seed (`bootstrap/static.sh`, `pkgs/lu/luau-host/bootstrap.sh`). musl, compiler-rt and the C++ runtimes compile from file lists without
 cmake (the one vendored generated file is compiler-rt's per-cpu builtins list). A target is five
 minutes, stage1's llvm thirty once. What differs per target is keyed
 on object format (`platform.binfmt`: elf, macho, coff), and a libc or SDK tells compiler-rt and

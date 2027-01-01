@@ -22,8 +22,8 @@ or hadrian can build a compiler for another machine.
 
 - **Seed**: loongarch64 and powerpc64le end to end (backends are in). The seed built from this
   set's own static packages instead of nixpkgs, as a fixed point in CI.
-- **Windows**: `.exe`/`.dll` install names, the cargo and go targets, wine as the test
-  emulator. autotools stays `unsupported` there.
+- **Windows**: the msvc target in CI, which its unfree SDK keeps out of the public cache. autotools
+  stays `unsupported` with msvc.
 - **FreeBSD / NetBSD**: ELF and clang upstream, so crt_interp, `$ORIGIN` and launchers carry
   over. libc from the release's `base.txz` first, from `src.txz` later. No user-mode emulator:
   tests need a VM job.
@@ -50,7 +50,7 @@ per effort:
 Not planned: Swift (own LLVM fork), Dart/Flutter, Julia, Nim, Crystal, D. Yarn berry stays out:
 its checksum is over a zip yarn repacks, not the registry tarball.
 
-**Native dependencies for JS locks.** sys-libs.nu covers cargo, go, python, gems. node-gyp
+**Native dependencies for JS locks.** sys_libs.luau covers cargo, go, python, gems. node-gyp
 addons (`sharp` → libvips, `better-sqlite3`, `canvas` → cairo/pango) need the same table for
 npm/pnpm/bun, and `uptrack check` should warn when a lock names a library the set lacks.
 
@@ -58,9 +58,19 @@ npm/pnpm/bun, and `uptrack check` should warn when a lock names a library the se
 
 - **CI**: nixbot on both build platforms plus the cross targets, harmonia cache with
   realisations, `repkgs repro` as a job.
-- **uptrack**: reports, `sync-github`.
+- **uptrack** has none of these yet:
+  - `dashboard`: pending, held by `allow`, too young for `every`, failing verify, advisories.
+    `sync-github` upserts it as one pinned issue plus a PR per entry or group, idempotent by branch
+    name.
+  - `report --libyear | --stale 90d` from `[pin].date`.
+  - `report --advisories`: OSV batch query by purl@version for current and candidate. purl and CPE
+    do not map onto each other, so C projects without registry coverage add an optional `cpe`
+    (vendor:product) for NVD's match API. The report flags packages where neither source knows the
+    identity.
+  - `report --repology`: where other distros are ahead although our datasource says current. The
+    fix is usually the purl.
 - **builder/ blast radius**: every package hashes the whole `builder/` tree, so an edit to a
-  helper two packages use (ghc-bindist.nu, node-common.nu, beam.nu) rebuilds llvm. Import
+  helper two packages use (ghc_bindist.luau, node_common.luau, beam.luau) rebuilds llvm. Import
   those per package through a filtered path like package modules, keep only the framework
   (core, prepare, finish, implant, systems/) in the tree every script sees.
 - **llvm install size**: `install` copies the ~200 component archives libLLVM.so was linked
@@ -75,9 +85,8 @@ npm/pnpm/bun, and `uptrack check` should warn when a lock names a library the se
   when only the vendor store path does. A recurring `compiled-error` on identical rebuilds means
   an unstable conftest key.
 - Hash link inputs in parallel if llvm-sized links show up in profiles.
-- **Zig cache**: zig has no cache protocol, only `zig-cache` dirs with prefix-stripped paths,
-  so they are portable between sandboxes. Round-trip `ZIG_GLOBAL_CACHE_DIR` through jigd as one
-  tree (key: zig binary + source tree), first for zig's own stage3, then for a zig build system.
+- **Zig cache**: zig's own stage3 keeps `ZIG_GLOBAL_CACHE_DIR` in jigd (pkgs/zi/zig/zig.luau). A zig
+  build system should do the same.
 
 ## Builder follow-ups
 
@@ -85,8 +94,8 @@ npm/pnpm/bun, and `uptrack check` should warn when a lock names a library the se
   paths and mtimes) and pick one: delete, or recompile with `--invalidation-mode unchecked-hash`.
 - **windows: cmake `MSVC`**: cmake sets `MSVC` only for cl-style drivers. Our cc is the GNU-style
   clang targeting msvc, so projects that key windows specifics on `if(MSVC)` (xz manifests,
-  jsoncpp static suffix, libcpuid masm) take the wrong branch. Either a clang-cl personality for
-  cmake builds on windows or `CMAKE_C_SIMULATE_ID`; those packages are linux/macos until then.
+  libcpuid masm) take the wrong branch. Either a clang-cl personality for
+  cmake builds on windows or `CMAKE_C_SIMULATE_ID`; those packages have no msvc build until then.
 - **config.sub refresh**: old autotools tarballs reject riscv64/loongarch64 triples. Copy a
   current config.sub/config.guess in `autotools.configure` when cross, once a package needs it.
 - **toolchain references**: `reloc-fixup --deny` the `cc` wrapper for native builds too, after
@@ -94,8 +103,6 @@ npm/pnpm/bun, and `uptrack check` should warn when a lock names a library the se
   those should read instead.
 - **debug through collectors**: a dyn-drv collector (cargo, cabal packages) forwards `out`
   only, the inner build's `debug` output is dropped.
-- **tests/builder**: cargo, cmake, python with a C extension, npm, cabal.
-- **rust cross**: std for the target triple from our llvm, cargo's linker per target.
 - `dep-root --optional` and a lint for dep-root names missing from dependencies, uptrack lock
   validation at update time, `repkgs fetch-plan` (what a build would download), `repkgs debug
   <pkg>` (gdb with debug-file-directory on the package's debug output).
