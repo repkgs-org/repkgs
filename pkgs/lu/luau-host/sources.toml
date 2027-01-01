@@ -1,0 +1,18 @@
+[upstream]
+purl = "pkg:github/luau-lang/luau"
+
+[[source]]
+key = "default"
+url = "https://github.com/luau-lang/luau/archive/refs/tags/{tag}.tar.gz"
+hash = "sha256-DxXIF5553e9wEQTABzwKVdsSPFC5INTsoDkWNf6If8s="
+
+# The same tarball, not unpacked: luau-host is built before anything can unpack sources
+[[source]]
+key = "archive"
+url = "https://github.com/luau-lang/luau/archive/refs/tags/{tag}.tar.gz"
+hash = "sha256-02RrM1wwHCoXjr9FadToUJQamK4KSMU+I9YM4AIwIRI="
+unpack = false
+
+[pin]
+version = "0.751"
+tag = "0.751"
