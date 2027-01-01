@@ -70,13 +70,15 @@ export def --env configure []: nothing -> nothing {
   # coincide, so configure runs its test programs; when cross they differ and it does not
   let host_flags = [$"--host=($c.platform.gnuTriple)" $"--build=($c.platform.buildTriple)"]
   let cache = $"($c.build)/config.cache"
-  let key = (build-cache key autoconf [$script] [...$host_flags ...$o.flags])
-  note config.cache (if (build-cache restore $key $cache) { "restored" } else { "cold" })
+  let args = [--disable-nls --disable-dependency-tracking --disable-static --enable-shared ...$host_flags ...$o.flags]
+  # before the key, which has to hash the script that runs
   backports $c.src
+  # config.site too: the cache still has an answer that was removed there
+  let key = (build-cache key autoconf [$script $env.CONFIG_SITE] $args)
+  note config.cache (if (build-cache restore $key $cache) { "restored" } else { "cold" })
   cp ($nu.current-exe | path dirname | path join install) (install-tool)
   with-env {PKGS_PREFIX: $c.out, PKGS_CONFIG_CACHE: $cache, INSTALL: $"(install-tool) -c"} {
-    (x $env.CONFIG_SHELL $script --disable-nls --disable-dependency-tracking --disable-static --enable-shared
-      ...$host_flags ...$o.flags)
+    x $env.CONFIG_SHELL $script ...$args
   }
   build-cache store $key $cache
   if not $c.platform.posix { stub-gnulib-tests (workdir) }
