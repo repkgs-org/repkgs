@@ -1,5 +1,5 @@
-# LLVM as a library: libLLVM.so, headers, llvm-config and the object tools, from the same pin the
-# toolchain is built from. For rustc (and later zig) to link against. clang and lld stay in `cc`.
+# LLVM as a library: libLLVM.so, headers, llvm-config and the object tools, from the pin that the toolchain is
+# built from. clang and lld for compiling are in `cc`
 {
   package,
   pkgs,
@@ -44,9 +44,8 @@ package {
     {
       name = "llvm-config-host";
       run = ''
-        x cmake --build NATIVE --target llvm-config
-        mkdir $"($c.out)/host"
-        cp NATIVE/bin/llvm-config $"($c.out)/host/llvm-config"
+        b.run "cmake --build NATIVE --target llvm-config";
+        (b.cwd / "NATIVE/bin/llvm-config"):copy(b.out / "host/llvm-config")
       '';
     }
   ];

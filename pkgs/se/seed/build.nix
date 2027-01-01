@@ -1,7 +1,6 @@
-# The seed: every build-machine binary needed before the set can build its own userland, static
-# musl, built once with nixpkgs (later: by the package set itself). `system` is where the seed
-# runs, `buildSystem` where it is built: static musl is a cross build to nixpkgs either way.
-#   ./upload.nu builds -A nar per system, uploads to the GitHub release and rewrites ./sources.toml
+# The seed: the static musl programs that the set needs before it can build its own, built with nixpkgs.
+# `system` is where the seed runs, `buildSystem` where it is built. `repkgs seed` builds `nar` for each system,
+# uploads it and updates sources.toml. CI builds this file but does not compare it with the pinned seed
 {
   nixpkgs ? import ../../../nix/nixpkgs.nix,
   system ? builtins.currentSystem,
@@ -18,23 +17,21 @@ let
     };
   };
   pkgs = ps.buildPackages;
-  # host compiler from nixpkgs, sources from our own pins so the seed and pkgs/ll/llvm agree,
-  # unpacked by nixpkgs' nu and bsdtar (a new architecture has no previous seed)
-  unpacker = pkgs.symlinkJoin {
-    name = "unpacker";
-    paths = [
-      pkgs.nushell
-      pkgs.libarchive
-    ];
+  # Uses the pins of the set, so that the seed has the same LLVM version as pkgs/ll/llvm. The fetcher comes from
+  # nixpkgs because a new architecture has no seed yet
+  fetcher = {
+    luau = import ../../../nix/luau.nix { inherit pkgs; };
+    inherit (pkgs) curl;
+    bsdtar = pkgs.libarchive;
   };
   source =
     name:
     (import ../../../nix/sources.nix {
-      inherit unpacker;
+      inherit fetcher;
       system = buildSystem;
     } (../.. + "/${builtins.substring 0 2 name}/${name}/sources.toml"));
   llvmSource = source "llvm";
-  # the seed compiles stage0 and stage1 for the build machine only (bootstrap/default.nix)
+  # The seed's clang only compiles for the build machine (bootstrap/default.nix)
   targets =
     {
       x86_64 = "X86";
@@ -61,8 +58,8 @@ let
       ps.zstd
     ];
     dontUseCmakeConfigure = true;
-    # a musl-static binary for the build machine runs there: configured as a native build. For
-    # another cpu llvm builds its tblgen tools in a NATIVE sub-tree with the build machine's compiler
+    # A static musl binary runs on the build machine, so this is configured as a native build. For another cpu,
+    # llvm builds its tblgen tools in a NATIVE subdirectory with the compiler of the build machine
     configurePhase = ''
       cmake -S llvm -B build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$out \
@@ -85,7 +82,8 @@ let
         -DLLVM_TOOLCHAIN_TOOLS="llvm-ar;llvm-ranlib;llvm-nm;llvm-objcopy;llvm-strip;llvm-objdump;llvm-readelf;llvm-readobj;llvm-size;llvm-strings;llvm-cxxfilt"
     '';
     buildPhase = "ninja -C build -j$NIX_BUILD_CORES llvm-driver clang-resource-headers";
-    # the multicall binary + the names it answers to (from the generated .def) + clang's resource headers
+    # The multicall binary, links for the names it answers to (from the generated .def), and clang's resource
+    # headers
     installPhase = ''
       mkdir -p $out/bin $out/lib
       cp build/bin/llvm $out/bin/llvm
@@ -102,15 +100,14 @@ let
     dontFixup = true;
   };
 
-  nu = ps.nushell.override { additionalFeatures = _p: [ ]; };
   bsdtar = ps.libarchive;
-  # nu has no ln/chmod/readlink and configure scripts need expr/tr/sed/... before anything is built
+  # configure scripts and bootstrap/static.sh need expr, tr, sed, awk, xargs and others before anything is built
   toybox = ps.toybox.overrideAttrs (_o: {
     configurePhase = "cp ${../../to/toybox/toybox.config} .config; chmod +w .config; make oldconfig </dev/null >/dev/null";
   });
 
-  # what glibc's and the GNU userland's own builds need beyond toybox: a POSIX sh, make, and the
-  # GNU text tools their scripts are written for. bison+m4 because glibc ships only intl/plural.y
+  # What the builds of glibc and the GNU tools need beyond toybox: a POSIX sh, make, and the GNU text tools.
+  # bison and m4 because glibc ships intl/plural.y without the generated file
   inherit (ps) dash;
   tools = {
     make = ps.gnumake.override { guileSupport = false; };
@@ -120,11 +117,11 @@ let
     m4 = ps.gnum4;
     inherit (ps) bison;
   };
-  # glibc's build runs python scripts. No extension modules, no ensurepip: the stdlib as source
+  # For the python scripts in glibc's build. Only the standard library, without extension modules and ensurepip
   python = ps.stdenv.mkDerivation {
     name = "seed-python";
     src = (source "cpython314").default;
-    # everything that would want a library we do not ship
+    # Everything that needs a library that the seed does not have
     preConfigure = ''
       cat > Modules/Setup.local <<EOF
       *disabled*
@@ -169,9 +166,9 @@ let
     dontFixup = true;
   };
 
-  seed = pkgs.runCommand "seed-4-${system}" { } ''
+  seed = pkgs.runCommand "seed-5-${system}" { } ''
     mkdir -p $out/bin $out/lib $out/share
-    cp ${nu}/bin/nu ${bsdtar}/bin/bsdtar ${toybox}/bin/toybox ${dash}/bin/dash $out/bin/
+    cp ${bsdtar}/bin/bsdtar ${toybox}/bin/toybox ${dash}/bin/dash $out/bin/
     ln -s dash $out/bin/sh
     ${pkgs.lib.concatStringsSep "\n" (
       pkgs.lib.mapAttrsToList (n: p: "cp ${p}/bin/${n} $out/bin/") tools
@@ -193,7 +190,7 @@ let
     cp -a ${llvm}/bin/. $out/bin/
     cp -a ${llvm}/lib/clang $out/lib/
     chmod -R u+w $out
-    ${pkgs.llvmPackages.llvm}/bin/llvm-strip $out/bin/nu $out/bin/bsdtar $out/bin/toybox $out/bin/dash $out/bin/python3 ${
+    ${pkgs.llvmPackages.llvm}/bin/llvm-strip $out/bin/bsdtar $out/bin/toybox $out/bin/dash $out/bin/python3 ${
       toString (map (n: "$out/bin/${n}") (builtins.attrNames tools))
     }
     ${pkgs.nukeReferences}/bin/nuke-refs $out/bin/*
@@ -209,7 +206,6 @@ in
 {
   inherit
     llvm
-    nu
     bsdtar
     toybox
     dash

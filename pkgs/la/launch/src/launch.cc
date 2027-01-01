@@ -1,24 +1,22 @@
-// `launch`: the one program behind every script and every wrapped binary (docs/design.md §3
-// "shebangs, env wrappers").
+// `launch` runs every script and wrapped program (docs/design.md, Relocatable outputs). No shell is involved.
 //
-// ELF: bin/foo is a symlink to ../../<hash>-launch/bin/launch (a static-pie store neighbour).
-// launch finds out *which* bin/foo it was started as, reads bin/.foo.launch next to it, and execs
-// the described program.
-// PE: bin/foo.exe is a copy of launch.exe (no dependable symlinks on Windows), the record's PATH is
-// how bin/.real/foo.exe finds DLLs in store neighbours (no RUNPATH), CreateProcess stands in for execve.
-// Everything in the record is relative to the package root ({root}) or a store neighbour ({store}
-// = dirname of root), so the package and its closure relocate together. No shell is involved.
+// ELF: bin/foo is a symlink to ../../<hash>-launch/bin/launch. launch finds out as which bin/foo it was
+// started, reads bin/.foo.launch next to it, and execs the program described there.
+// PE: bin/foo.exe is a copy of launch.exe, because Windows has no dependable symlinks. It has no RUNPATH either,
+// so PATH in the record lets bin/.real/foo.exe find its DLLs. CreateProcess replaces execve.
+// All paths in the record are relative to the package ({root}) or the store ({store}, the parent of root), so a
+// package and its closure can be moved together.
 //
-// Record (JSON, written by builder/launchers.nu):
+// Record (JSON, written by put_launcher in builder/core.luau):
 //   {"program": "{root}/bin/.foo"                    or "{store}/<hash>-cpython/bin/python3",
-//    "args":    ["{root}/bin/.foo"],               prepended before the user's args
-//    "argv0":   "{argv0}",                         optional, default = program. {argv0} is what
-//                                                  we were invoked as, unresolved: a venv's
-//                                                  bin/python3 -> ours must still see the venv
+//    "args":    ["{root}/bin/.foo"],               come before the user's arguments
+//    "argv0":   "{argv0}",                         optional, defaults to program. {argv0} is the
+//                                                  unresolved name we were called by, so that
+//                                                  bin/python3 of a venv still finds the venv
 //    "env":     {"PATH":  {"prepend": ["{store}/<hash>-jq/bin"], "sep": ":"},
 //                "TZDIR": {"default": "{store}/<hash>-tzdata/share/zoneinfo"},
 //                "FOO":   {"set": "bar"}, "BAR": {"unset": []}}}
-//   "sep" defaults to the platform's PATH separator.
+//   "sep" defaults to the platform's PATH separator
 
 #ifdef _WIN32
 #define NOMINMAX
@@ -65,7 +63,7 @@ constexpr int kExitLaunchFailure = 127;
   std::_Exit(kExitLaunchFailure);
 }
 
-// built -fno-exceptions: only the error_code overloads of <filesystem>
+// Built with -fno-exceptions, so only the error_code overloads of <filesystem> are usable
 auto Canonical(const fs::path& path) -> fs::path {
   std::error_code err;
   fs::path out = fs::canonical(path, err);
@@ -86,8 +84,7 @@ auto Str(const Json& value, std::string_view what) -> std::string {
 
 constexpr std::string_view kPathSep = ";";
 
-// the environment is UTF-16: through the narrow CRT a user's PATH would lose what the ANSI code
-// page cannot hold
+// The environment is UTF-16. The narrow CRT functions would lose characters outside the ANSI code page
 auto Wide(std::string_view str) -> std::wstring {
   if (str.empty()) {
     return {};
@@ -118,7 +115,7 @@ auto Narrow(std::wstring_view str) -> std::string {
 
 auto GetEnv(const std::string& name) -> std::optional<std::string> {
   const std::wstring wname = Wide(name);
-  // size query, then fetch. Another thread cannot change it in between: there is none
+  // The value cannot change between the two calls, because there is only one thread
   const DWORD size = GetEnvironmentVariableW(wname.c_str(), nullptr, 0);
   if (size == 0) {
     return std::nullopt;
@@ -147,15 +144,15 @@ auto InvokedPath(std::string_view /*argv0*/) -> fs::path {
     Die("GetModuleFileName failed");
   }
   buf.resize(len);
-  // Wine does not resolve unix symlinks here: run store paths, not result links
+  // Wine does not resolve unix symlinks here, so run store paths and not result links
   const fs::path self(buf);
   return Canonical(self.parent_path()) / self.filename();
 }
 
 auto LastError(std::string_view call) -> std::string { return std::format("{} failed ({})", call, GetLastError()); }
 
-// CommandLineToArgvW in reverse, for the record's args. The user's own arguments are passed on
-// as the tail of our command line, unparsed
+// Quotes an argument so that CommandLineToArgvW restores it. Only needed for the record's arguments, because
+// the user's are passed on unparsed at the end of the command line
 void AppendArg(std::wstring& line, std::wstring_view arg) {
   line += L" \"";
   size_t slashes = 0;
@@ -184,8 +181,8 @@ auto UserArgs() -> std::wstring_view {
   return rest.substr(end);
 }
 
-// No execve: CreateProcess in a kill-on-close job so the child cannot outlive us, wait, pass on
-// the exit code. Ctrl-C reaches the child through the console, the launcher ignores it
+// Windows has no execve, so wait for the child and return its exit code. The kill-on-close job makes sure that
+// it does not outlive us. The console sends Ctrl-C to the child, and the launcher ignores it
 [[noreturn]] void Run(const fs::path& program, std::string& argv0, std::vector<std::string>& pre,
                       std::span<char*> /*args*/) {
   std::wstring line;
@@ -207,7 +204,7 @@ auto UserArgs() -> std::wstring_view {
                      nullptr, nullptr, &startup, &proc) == 0) {
     Die(LastError("CreateProcess"), program.string());
   }
-  // a job we are in ourselves may forbid nesting (pre Windows 8): then the child just runs unsupervised
+  // Before Windows 8 jobs cannot be nested. If we are in one already, the child runs without supervision
   AssignProcessToJobObject(job, proc.hProcess);
   SetConsoleCtrlHandler(nullptr, TRUE);
   if (ResumeThread(proc.hThread) == static_cast<DWORD>(-1)) {
@@ -243,7 +240,7 @@ void UnsetEnv(const std::string& name) {
   unsetenv(name.c_str());  // NOLINT(concurrency-mt-unsafe): single-threaded
 }
 
-// argv[0] as a path: as given when it has a '/', else looked up on PATH like the shell did.
+// argv[0] as a path. Without a '/' it is looked up on PATH, as the shell did
 auto Argv0Path(std::string_view argv0) -> fs::path {
   std::error_code err;
   if (argv0.contains('/')) {
@@ -269,9 +266,9 @@ auto Argv0Path(std::string_view argv0) -> fs::path {
 
 constexpr int kMaxHops = 32;
 
-// The per-program symlink <pkg>/bin/foo: follow a symlink chain hop by hop (profiles, result
-// links) and stop at the hop whose *target* is named "launch". Its directory is canonicalized, its
-// basename kept: that name selects the record. Why not, when the chain ends elsewhere
+// Follows a chain of symlinks (profiles, result links) up to the one whose target is named "launch". That link
+// is <pkg>/bin/foo, and its name selects the record, so only its directory is canonicalized. Returns an error
+// if the chain ends elsewhere
 auto LauncherOf(fs::path cur) -> std::expected<fs::path, std::string> {
   for (int hop = 0; hop < kMaxHops; ++hop) {
     std::error_code err;
@@ -287,8 +284,8 @@ auto LauncherOf(fs::path cur) -> std::expected<fs::path, std::string> {
   return std::unexpected("symlink loop: " + cur.string());
 }
 
-// The path execve was given (AT_EXECFN), as it was given: the launcher symlink itself, where
-// /proc/self/exe would be launch with every link resolved
+// The path given to execve (AT_EXECFN). It still names the launcher symlink, while /proc/self/exe is fully
+// resolved
 auto ExecFn() -> std::optional<fs::path> {
 #ifdef __linux__
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr): auxv holds its address
@@ -301,10 +298,10 @@ auto ExecFn() -> std::optional<fs::path> {
   return std::nullopt;
 }
 
-// argv[0] with a '/' names the launcher (a shebang's interpreter is such a path, and AT_EXECFN is
-// then the script). A bare name is what a shell looked up on PATH, or what a program chose: gnupg
-// execs gpg-agent by its full path with argv[0] "gpg-agent". The kernel knows which file ran, so
-// that comes first, and PATH only when it leads to no launcher
+// If argv[0] contains a '/', it names the launcher. This includes interpreters in #! lines, where AT_EXECFN
+// would be the script. A bare name comes from a PATH lookup or was chosen by the caller: gnupg execs gpg-agent
+// by full path with argv[0] "gpg-agent". So ask the kernel first, and search PATH only if that finds no
+// launcher
 auto InvokedPath(std::string_view argv0) -> fs::path {
   if (!argv0.contains('/')) {
     if (const auto execfn = ExecFn()) {

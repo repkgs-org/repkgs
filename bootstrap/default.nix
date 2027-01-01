@@ -1,9 +1,10 @@
-# From the seed to a configured `cc` per platform:
-#   stage0  seed clang, musl    -> jig and a cc for the build machine
-#   stage1  seed clang, glibc   -> a cc to host cmake and llvm (clang+lld, all targets, toolchain.nu)
-#   stage2  our clang           -> compiler-rt, libc, libc++, cc and launch for every platform
-# Each derivation is `nu run.nu <recipe>.nu` with structured attrs as its environment. Recipes
-# live with their package (pkgs/<name>/bootstrap.nu, pkgs/ll/llvm/*.nu) or here (sysroot.nu).
+# From the seed to a configured `cc` for each platform:
+#   static  seed clang, sh      static musl and libc++, then luau-host and curl
+#   stage0  seed clang, musl    jig and a cc for the build machine
+#   stage1  seed clang, glibc   a cc to build cmake and llvm (clang and lld for all targets)
+#   stage2  our clang           compiler-rt, libc, libc++, cc and launch for every platform
+# From stage0 on, each derivation is `luau-host run.luau <recipe>` with structured attrs. Recipes are in the
+# directory of their package (bootstrap.luau) or here (sysroot.luau)
 {
   seed ? null,
   system ? builtins.currentSystem,
@@ -19,29 +20,82 @@ let
       builtins.storePath seed
     else
       seed;
-  # the seed's own sources.toml is read without an unpacker: it is the unpacker
-  sources = import ../nix/sources.nix {
-    unpacker = seedPath;
-    inherit system;
+  # The programs that nix/sources.nix downloads and unpacks with. The seed itself is fetched without them
+  fetcher = {
+    inherit luau curl;
+    bsdtar = seedPath;
   };
+  sources = import ../nix/sources.nix { inherit fetcher system; };
   source' =
     name:
-    (if name == "seed" then import ../nix/sources.nix { unpacker = null; } else sources) (
-      pkg name + "/sources.toml"
-    );
+    (if name == "seed" then import ../nix/sources.nix { } else sources) (pkg name + "/sources.toml");
   source = name: (source' name).default;
 
-  recipes = {
-    sysroot = ./sysroot.nu;
-    compiler-rt = pkg "llvm" + "/compiler-rt.nu";
-    runtimes = pkg "llvm" + "/runtimes.nu";
-    cc = pkg "llvm" + "/cc.nu";
-    llvm = pkg "llvm" + "/toolchain.nu";
-    cmake = pkg "cmake-bootstrap" + "/bootstrap.nu";
-    linux-headers = pkg "linux" + "/bootstrap.nu";
+  # For derivations that only have the seed, with a sh script as builder. Their archives come from
+  # builtin:fetchurl, because the programs in `fetcher` are built from them
+  buildPlatform' = platforms.forSystem system "musl";
+  archive = name: (import ../nix/sources.nix { } (pkg name + "/sources.toml")).fetch "archive";
+  fromSeed =
+    name: script: args:
+    mkDrv (
+      {
+        inherit name system;
+        __contentAddressed = true;
+        outputHashMode = "recursive";
+        outputHashAlgo = "sha256";
+        builder = "${seedPath}/bin/sh";
+        args = [ script ];
+        seed = seedPath;
+        compile = ./compile.sh;
+      }
+      // args
+    );
+  # The settings of libc++, shared by static.sh and runtimes.luau
+  configSite = pkg "llvm" + "/config_site.h";
+  # bin/cc and bin/c++ that link static programs for the build machine
+  static = fromSeed "seed-static" ./static.sh {
+    target = buildPlatform'.clangTarget;
+    flags = toString buildPlatform'.march;
+    # clang has no _Float16 for ppc (compiler-rt.luau)
+    rtflags = if buildPlatform'.cpu == "powerpc64le" then "" else "-DCOMPILER_RT_HAS_FLOAT16";
+    list = pkg "llvm" + "/builtins-${buildPlatform'.cpu}.txt";
+    config_site = configSite;
+    musl = archive "musl";
+    llvm = archive "llvm";
   };
-  # per recipe, so that editing jig rebuilds jig and cc, not glibc. One thunk each: eval forces a
-  # source once however many stage derivations use it
+  hostModules = import ../nix/host-modules.nix;
+  luau = fromSeed "luau-host" (pkg "luau-host" + "/bootstrap.sh") {
+    inherit static;
+    luau = archive "luau-host";
+    host = builtins.path {
+      name = "luau-host-source";
+      path = pkg "luau-host";
+      filter = p: _: builtins.match ".*[.](cpp|h)" p != null;
+    };
+    modules = builtins.path {
+      name = "host-modules";
+      path = ../builder;
+      filter = p: _: builtins.elem (baseNameOf p) (map (m: "${m}.luau") ([ "host_test" ] ++ hostModules));
+    };
+  };
+  curl = fromSeed "curl-bootstrap" (pkg "curl-bootstrap" + "/bootstrap.sh") {
+    inherit static;
+    curl = archive "curl-bootstrap";
+    mbedtls = archive "mbedtls";
+  };
+
+  # Paths from the root of the tree, without .luau. Other recipes are bootstrap.luau of their package
+  recipes = {
+    sysroot = "bootstrap/sysroot";
+    compiler-rt = "pkgs/ll/llvm/compiler-rt";
+    runtimes = "pkgs/ll/llvm/runtimes";
+    cc = "pkgs/ll/llvm/cc";
+    llvm = "pkgs/ll/llvm/toolchain";
+    cmake = "pkgs/cm/cmake-bootstrap/bootstrap";
+    linux-headers = "pkgs/li/linux/bootstrap";
+  };
+  # Inputs per recipe, so that editing jig rebuilds jig and cc but not glibc. Each source is a single thunk,
+  # evaluated once for all stages
   json_hpp = source "nlohmann-json";
   llvmSrc = source "llvm";
   recipeInputs = {
@@ -80,7 +134,10 @@ let
     };
     cmake.src = source "cmake-bootstrap";
     compiler-rt.src = llvmSrc;
-    runtimes.src = llvmSrc;
+    runtimes = {
+      src = llvmSrc;
+      config_site = configSite;
+    };
     linux-headers.src = source "linux";
     musl.src = source "musl";
     mingw-w64.src = source "mingw-w64";
@@ -101,40 +158,43 @@ let
       ];
     };
   };
-  # the recipe plus what it imports, laid out as in the tree (bootstrap/, builder/, pkgs/x/x/) so
-  # `use ../../bootstrap/lib.nu` resolves and an edit to one recipe rebuilds only its step
+  # A recipe with the modules it requires, at their paths in the tree. Editing one recipe only rebuilds its own
+  # step
   recipe' =
     name:
     let
-      file = recipes.${name} or (pkg name + "/bootstrap.nu");
-      rel = if name == "sysroot" then "bootstrap/${name}.nu" else "pkgs/x/x/${name}.nu";
-      layout = {
-        "bootstrap/run.nu" = ./run.nu;
-        "bootstrap/lib.nu" = ./lib.nu;
-        "builder/glob.nu" = ../builder/glob.nu;
-        "builder/log.nu" = ../builder/log.nu;
-        ${rel} = file;
-      };
+      rel = recipes.${name} or "pkgs/${builtins.substring 0 2 name}/${name}/bootstrap";
+      top = toString ../. + "/";
+      files = [
+        "${rel}.luau"
+        "bootstrap/run.luau"
+        "bootstrap/lib.luau"
+      ]
+      ++ map (m: "builder/${m}.luau") hostModules;
+      dirs = [
+        "bootstrap"
+        "builder"
+        "pkgs"
+        (dirOf (dirOf rel))
+        (dirOf rel)
+      ];
     in
     {
       inherit rel;
-      path = mkDrv {
+      path = builtins.path {
         name = "recipe-${name}";
-        inherit system;
-        builder = "${seedPath}/bin/nu";
-        layout = builtins.toJSON layout;
-        args = [
-          "--no-config-file"
-          "-c"
-          "$env.layout | from json | items {|rel, src| mkdir ($\"($env.out)/($rel)\" | path dirname); cp $src $\"($env.out)/($rel)\" }"
-        ];
-        preferLocalBuild = true;
+        path = ../.;
+        filter =
+          p: type:
+          builtins.elem (builtins.substring (builtins.stringLength top) (-1) p) (
+            if type == "directory" then dirs else files
+          );
       };
     };
   recipeDrvs = builtins.mapAttrs (n: _: recipe' n) (recipes // recipeInputs);
   recipe = name: recipeDrvs.${name};
 
-  # `derivation` minus the per-output and override plumbing: these are single-output leaves
+  # `derivation` without support for several outputs and overrides, which these do not need
   mkDrv =
     attrs:
     let
@@ -156,19 +216,19 @@ let
     outputHashAlgo = "sha256";
     outputs = [ "out" ];
     seed = seedPath;
-    builder = "${seedPath}/bin/nu";
+    builder = "${luau}/bin/luau-host";
     JIG_STORE_IDENTITY = "content";
     M4 = "m4";
     BISON_PKGDATADIR = "${seedPath}/share/bison";
     CONFIG_SITE = "${../nix/config.site}";
   };
 
-  # `(mkStage stage) extraTools recipe args`: one recipe run. PATH is extraTools (jig's clang shim
-  # first once it exists), stage.tools, the seed. JIG_CC is the clang behind the shim
+  # `(mkStage stage) extraTools recipe args` runs one recipe. PATH is extraTools, stage.tools and the seed.
+  # extraTools has the clang of jig once that exists, and JIG_CC names the real clang behind it
   mkStage =
     {
       platform,
-      clang ? seedPath, # whose bin/clang compiles, and what cc.nu points jig.json at
+      clang ? seedPath, # compiles with its bin/clang, which cc.luau also writes into jig.json
       tools ? [ ],
       suffix ? "-${platform.name}",
     }:
@@ -185,6 +245,8 @@ let
         karch = platform.names.kernel;
         site_libc = platform.libc;
         flags = toString platform.march;
+        # Whether this machine can run programs for the platform (cc.luau)
+        runs = platform.os == "linux" && platform.cpu == buildPlatform.cpu;
         llvm = clang;
         JIG_CC = "${clang}/bin/clang";
       };
@@ -200,9 +262,8 @@ let
       // {
         name = recipeName + (if args ? headersOnly then "-headers" else "") + suffix;
         args = [
-          "--no-config-file"
-          "${r.path}/bootstrap/run.nu"
-          "${r.path}/${r.rel}"
+          "${r.path}/bootstrap/run.luau"
+          r.rel
         ];
         PATH = if extraTools == [ ] then basePath else "${binPath extraTools}:${basePath}";
       }
@@ -210,9 +271,9 @@ let
       // args
     );
 
-  # libc headers -> compiler-rt -> libc -> (kernel headers) -> libc++/libunwind -> sysroot -> cc.
-  # The libc is a recipe run twice (headersOnly first) or `libcGiven`, an SDK that also brings
-  # the C++ library.
+  # Order: libc headers, compiler-rt, libc, kernel headers, libc++ and libunwind, sysroot, cc. The libc is
+  # either a recipe that runs twice, first with headersOnly, or `libcGiven`, an SDK that includes the C++
+  # library
   chain =
     {
       platform,
@@ -272,7 +333,7 @@ let
         libcRecipe = "glibc";
         libcArgs = {
           linuxHeaders = linux-headers;
-          # C.UTF-8 is compiled by running the fresh localedef
+          # Creating C.UTF-8 runs the new localedef
           locale = platform.clangTarget == buildPlatform.clangTarget;
         };
         linuxHeaders = linux-headers;
@@ -286,7 +347,7 @@ let
       dlaudit = run [ c.cc ] "dlaudit" { };
     };
 
-  # no jig yet. Linux headers install with musl's own tools here, so they come after libc
+  # There is no jig yet. The Linux headers come after libc because their install tools are linked with musl
   stage0 =
     let
       platform = platforms.forSystem system "musl";
@@ -341,11 +402,11 @@ let
       ] "llvm" { inherit (c) sysroot; };
     };
 
-  # stage2. stage1's cc stays on PATH as the host compiler (HOSTCC, cc-build)
+  # The cc of stage1 stays on PATH as the compiler for the build machine (HOSTCC, cc-build)
   chainFor =
     platform:
     {
-      sdk ? null, # windows-sdk needs the native set's 7zip, nix/set.nix passes it in
+      sdk ? null, # from nix/set.nix, because windows-sdk needs 7zip of the native set
     }:
     let
       run = mkStage {
@@ -389,13 +450,18 @@ in
 {
   seed = seedPath;
   inherit
+    luau
+    fetcher
+    static
+    fromSeed
+    archive
     stage0
     stage1
     toolchain
     source
     ;
   inherit (stage1) llvm;
-  # the linux toolchains by cpu (README)
+  # The linux toolchains by cpu, for `nix-build bootstrap -A stage2.x86_64.cc`
   stage2 = builtins.listToAttrs (
     map (p: {
       name = p.cpu;

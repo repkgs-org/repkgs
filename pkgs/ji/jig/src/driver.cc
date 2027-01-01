@@ -184,7 +184,7 @@ auto AddRunpathEntries(const DriverConf& conf, bool cxx, std::span<const std::st
   return libs.size();
 }
 
-// $PKGS_CC (builder/env.nu): {"<toolchain root>": {cflags, cxxflags, ldflags}}. cc-build's
+// $PKGS_CC (builder/env.luau): {"<toolchain root>": {cflags, cxxflags, ldflags}}. cc-build's
 // root has no entry, so host helpers get toolchain flags only
 auto PackageFlags(const fs::path& root) -> PackageCcFlags {
   PackageCcFlags flags;
