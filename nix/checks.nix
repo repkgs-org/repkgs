@@ -41,6 +41,7 @@ lib.mergeAttrsList (map forPlatform platforms)
   libcap = import ../tests/libcap.nix { inherit system; };
   uptrack = import ../tests/uptrack.nix { inherit system; };
   postgresql = import ../tests/postgresql.nix { inherit system; };
+  set = import ../tests/set.nix { inherit system; };
   treefmt =
     pkgs.runCommand "treefmt-check"
       {
