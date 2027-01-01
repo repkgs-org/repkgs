@@ -12,9 +12,9 @@ package {
     {
       name = "bootstrap";
       run = ''
-        use beam.nu
-        with-env {HOME: $c.build, REBAR_OFFLINE: "1"} { x escript bootstrap }
-        beam install-escript _build/prod/bin/rebar3
+        local beam = require("@builder/beam")
+        b.run { "escript bootstrap", env = { HOME = b.build, REBAR_OFFLINE = "1" } }
+        beam.install_escript(b, b.cwd / "_build/prod/bin/rebar3")
       '';
     }
   ];

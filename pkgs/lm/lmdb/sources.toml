@@ -3,7 +3,7 @@ purl = "pkg:github/LMDB/lmdb"
 
 [watch]
 url = "https://github.com/LMDB/lmdb/tags"
-regex = 'LMDB_(0\.9\.[0-9]+)\.tar\.gz'
+pattern = 'LMDB_(0%.9%.[0-9]+)%.tar%.gz'
 
 [[source]]
 key = "default"

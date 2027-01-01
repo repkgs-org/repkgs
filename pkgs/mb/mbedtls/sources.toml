@@ -1,0 +1,14 @@
+# only for curl-bootstrap. 3.6 is the long-term branch, 4 needs cmake
+[upstream]
+purl = "pkg:github/Mbed-TLS/mbedtls"
+allow = "<4"
+
+[[source]]
+key = "archive"
+url = "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-{version}/mbedtls-{version}.tar.bz2"
+hash = "sha256-vFS4GOh/ScCzKB3YXSStrt4OY7ToIuP71JwAWji5WVs="
+unpack = false
+
+[pin]
+version = "3.6.8"
+tag = "mbedtls-3.6.8"

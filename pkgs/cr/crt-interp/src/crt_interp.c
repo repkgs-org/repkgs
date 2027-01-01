@@ -1,8 +1,8 @@
 // Link-time relative-interpreter entry stub, freestanding (x86_64, aarch64, riscv64,
 // loongarch64, powerpc64le).
 //
-// Linked into a normal dynamic PIE that has *no* PT_INTERP. The linker entry
-// point is __reloc_start (via -Wl,-e,__reloc_start). At process start we:
+// Linked into a normal dynamic PIE. jig exports __reloc_start, and reloc-fixup then makes it the entry
+// point and disables PT_INTERP, so the kernel starts us instead of ld.so. At process start we:
 //   1. find our own path (/proc/self/exe, or AT_EXECFN if /proc is absent), take dirname
 //   2. find our disabled PT_INTERP (p_type flipped to PT_NULL post-link, .interp holds a
 //      path relative to the executable's directory), open dirname + "/" + that path
@@ -13,9 +13,9 @@
 // ld.so then behaves exactly as if the kernel had loaded it as interpreter.
 //
 // -DRELOC_STUB builds the same code as a flat position-independent blob (reloc_stub.bin) that
-// `reloc-fixup` implants into ELFs we did not link (upstream rustc, bun, deno): a header at offset 0
-// carries the program's original e_entry (link-time vaddr, filled in by reloc-fixup) in place of
-// the `_start` symbol reference.
+// formatelf implants into ELFs we did not link (upstream rustc, bun, deno). A header at offset 0 holds the
+// program's original e_entry (link-time vaddr, filled in by formatelf) in place of the `_start` symbol
+// reference. reloc-fixup recognises the implanted stub by this header.
 
 typedef unsigned long u64;
 typedef long i64;
@@ -219,7 +219,7 @@ __attribute__((used)) static u64 reloc_main(u64* sp, u64 pagesz_unused) {
     if (self_ph[i].p_type == PT_LOAD && phdr_vaddr - self_ph[i].p_vaddr < self_ph[i].p_memsz)
       phdr_prot = prot_of(self_ph[i].p_flags);
 #ifdef RELOC_STUB
-  // reloc-fixup always leaves a PT_PHDR in implanted files, so the bias is exact for ET_EXEC too
+  // Files with an implanted stub need a PT_PHDR, which gives the exact bias for ET_EXEC too
   if (!have_phdr) die("no PT_PHDR");
   u64 real_entry = self_bias + reloc_stub_header.entry;
 #else

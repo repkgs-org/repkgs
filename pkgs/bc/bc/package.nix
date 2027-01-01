@@ -30,7 +30,7 @@ package {
   phases.before."make.configure" = [
     {
       name = "hostcc";
-      run = "$env.HOSTCC = $env.CC_FOR_BUILD";
+      run = "b.env.HOSTCC = b.env.CC_FOR_BUILD";
     }
   ];
   make.testTarget = [ "test" ]; # bc's Makefile has no check

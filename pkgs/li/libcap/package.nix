@@ -32,7 +32,7 @@ package {
   phases.after."make.test" = [
     {
       name = "test";
-      run = "x ./libcap/cap_test";
+      run = ''b.run "./libcap/cap_test"'';
     }
   ];
   platforms.os = [ "linux" ];

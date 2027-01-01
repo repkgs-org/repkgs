@@ -29,7 +29,9 @@ package {
   phases.after."autotools.install" = [
     {
       name = "compile_et-dir";
-      run = "edit $\"($c.out)/bin/compile_et\" { str replace $\"DIR=($c.out)\" 'DIR=$(cd \"$(dirname \"$0\")/..\" && pwd -P)' }";
+      run = ''
+        (b.out / "bin/compile_et"):replace(`DIR={b.out}`, 'DIR=$(cd "$(dirname "$0")/.." && pwd -P)')
+      '';
     }
   ];
   tests.parallel = false; # every test directory starts a KDC on the same fixed ports

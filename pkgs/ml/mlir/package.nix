@@ -26,7 +26,7 @@ import ../../ll/llvm/subproject.nix
     phases.after.set."cmake.install" = [
       {
         name = "mlir-tblgen";
-        run = "cp bin/mlir-tblgen $\"($c.out)/bin/\"";
+        run = ''core.install_bins(b, b.cwd / "bin", { "mlir-tblgen" })'';
       }
     ];
     bin.set = [ "mlir-tblgen" ];

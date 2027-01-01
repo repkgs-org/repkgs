@@ -18,7 +18,11 @@ package {
       # X11 AWT and its dependents would fail the implant for want of libX11 & co. The riscv64
       # tarball is headless and has none
       name = "prune";
-      run = "rm -f lib/libawt_xawt.so lib/libsplashscreen.so lib/libjawt.so";
+      run = ''
+        for _, name in w "libawt_xawt.so libsplashscreen.so libjawt.so" do
+          (b.cwd / "lib" / name):remove()
+        end
+      '';
     }
   ];
   install."." = [

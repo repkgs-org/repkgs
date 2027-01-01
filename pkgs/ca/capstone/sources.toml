@@ -1,5 +1,9 @@
 [upstream]
-purl = 'pkg:generic/capstone?url=https://github.com/capstone-engine/capstone/tags&regex=/([0-9.]+)\.tar\.gz'
+purl = "pkg:generic/capstone"
+
+[watch]
+url = "https://github.com/capstone-engine/capstone/tags"
+pattern = '/([0-9.]+)%.tar%.gz'
 
 [[source]]
 key = "default"

@@ -31,9 +31,9 @@ package {
       # `curl-config --cc` would echo the build compiler's store path
       name = "curl-config";
       run = ''
-        let f = $"($c.out)/bin/curl-config"
-        let text = (open --raw $f | str replace -r "echo '[^']*/bin/cc'" "echo 'cc'")
-        $text | save -f $f
+        local f = b.out / "bin/curl-config"
+        local text = string.gsub(f:read(), "echo '[^']*/bin/cc'", "echo 'cc'", 1)
+        f:write(text)
       '';
     }
   ];

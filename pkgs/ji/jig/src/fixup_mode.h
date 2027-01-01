@@ -7,7 +7,7 @@
 //   - PT_INTERP (when the crt_interp stub is linked, i.e. __reloc_start is exported): store path
 //     -> prefix-relative, segment type -> PT_NULL, e_entry -> __reloc_start
 // and every 64-bit Mach-O (macho_fixup.cc): LC_LOAD_DYLIB and LC_RPATH naming the store become
-// @loader_path-relative, LC_ID_DYLIB @rpath/<name>, load commands grown into the header padding.
+// @loader_path-relative, LC_ID_DYLIB the final store path, load commands grown into the header padding.
 // Exit status 1 if any file could not be made consistent (unresolvable NEEDED, no slack).
 #pragma once
 
@@ -77,8 +77,7 @@ class BinaryImage {
   }
   // NUL-terminated string at offset, "" if out of range
   [[nodiscard]] auto CString(std::uint64_t offset) const -> std::string;
-  // overwrite [offset, offset+capacity) with text + NUL padding. Returns false if it does not fit
-  // a C string into a fixed-size field, NUL padded. False when it does not fit
+  // Overwrites [offset, offset+capacity) with a NUL-padded C string. Returns false if it does not fit
   auto WritePadded(std::uint64_t offset, std::uint64_t capacity, std::string_view text) -> bool;
   // raw bytes over [offset, offset+size)
   auto Overwrite(std::uint64_t offset, std::string_view bytes) -> bool;

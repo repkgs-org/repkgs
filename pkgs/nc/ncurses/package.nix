@@ -35,28 +35,32 @@ package {
     "--with-tic-path=${buildPkgs.ncurses}/bin/tic"
     "--with-infocmp-path=${buildPkgs.ncurses}/bin/infocmp"
   ];
-  phases.replace."autotools.configure" = {
-    name = "configure";
-    run = ''
-      # configure derives the .pc dir from pkg-config's search path otherwise
-      $env.PKG_CONFIG_LIBDIR = $"($c.out)/lib/pkgconfig"
-      $env.BUILD_CC = $env.CC_FOR_BUILD # cross: it guesses gcc
-      autotools configure
-    '';
-  };
+  phases.before."autotools.configure" = [
+    {
+      name = "configure-env";
+      run = ''
+        -- configure derives the .pc dir from pkg-config's search path otherwise
+        b.env.PKG_CONFIG_LIBDIR = `{b.out}/lib/pkgconfig`
+        b.env.BUILD_CC = b.env.CC_FOR_BUILD -- cross: it guesses gcc
+      '';
+    }
+  ];
   phases.after."autotools.install" = [
     {
       name = "compat-links";
       run = ''
-        let lib = $"($c.out)/lib"
-        # -lncurses, -ltinfo etc. resolve to the wide variants
-        for l in ([ncurses form panel menu] ++ (if $c.platform.os == "windows" { [] } else { [tinfo] })) {
-          ^ln -sf (linklib $"($l)w") $"($lib)/(linklib $l)"
-          if $c.platform.binfmt != "coff" { ^ln -sf (shlib $"($l)w" 6) $"($lib)/(shlib $l 6)" }
-          ^ln -sf $"($l)w.pc" $"($lib)/pkgconfig/($l).pc"
-        }
-        # a #!$SHELL script duplicating the .pc files
-        rm $"($c.out)/bin/ncursesw6-config"
+        local names = require("@builder/names")
+        local lib, p = b.out / "lib", b.platform
+        -- -lncurses, -ltinfo etc. resolve to the wide variants
+        for _, l in { "ncurses", "form", "panel", "menu", if p.os == "windows" then nil else "tinfo" } do
+          (lib / names.linklib(p, l)):link(names.linklib(p, `{l}w`))
+          if p.binfmt ~= "coff" then
+            (lib / names.shlib(p, l, "6")):link(names.shlib(p, `{l}w`, "6"))
+          end
+          (lib / `pkgconfig/{l}.pc`):link(`{l}w.pc`)
+        end
+        -- a #!$SHELL script duplicating the .pc files
+        (b.out / "bin/ncursesw6-config"):remove()
       '';
     }
   ];

@@ -1,5 +1,9 @@
 [upstream]
-purl = 'pkg:generic/freetype?url=https://download.savannah.gnu.org/releases/freetype/&regex=freetype-(\d[0-9.]*)\.tar\.xz'
+purl = "pkg:generic/freetype"
+
+[watch]
+url = "https://download.savannah.gnu.org/releases/freetype/"
+pattern = 'freetype%-(%d[0-9.]*)%.tar%.xz'
 
 [[source]]
 key = "default"

@@ -59,6 +59,10 @@ auto ParseDepInfo(std::string_view text) -> DepInfo {
   DepInfo info;
   for (const std::string& line : Split(text, '\n')) {
     if (line.starts_with('#')) {
+      constexpr std::string_view kEnvDep = "# env-dep:";
+      if (line.starts_with(kEnvDep)) {
+        info.env.push_back(line.substr(kEnvDep.size(), line.find('=') - kEnvDep.size()));
+      }
       continue;
     }
     const size_t colon = line.find(": ");
@@ -297,7 +301,7 @@ auto RunRustcMode(std::span<const std::string> args, const std::string& socket_p
   const Store& store = Store::Get();
   Hasher hasher;
   // bumped when what a key covers changes, so entries made under the old rules are not asked for
-  hasher.Field("rs-schema=7");
+  hasher.Field("rs-schema=8");
   // cargo may hand us a bare `rustc`: resolve on PATH first, or two toolchains share a key
   hasher.Field("rustc=" + store.ToolId(OnPath(rustc)));
   hasher.Field("stdlib=" + StdlibIds(cache, rustc, inv.sysroot));
@@ -347,9 +351,8 @@ auto RunRustcMode(std::span<const std::string> args, const std::string& socket_p
     return 0;
   }
   const DepInfo info = ParseDepInfo(*dep_text);
-  // "# env-dep:" lines (env!() inputs) are not tracked yet. CARGO_PKG_* are in k1
-  const Manifest manifest =
-      BuildManifest(cache, request_key, info.inputs, fs::absolute(inv.source).lexically_normal().string());
+  const Manifest manifest = BuildManifest(cache, request_key, info.inputs,
+                                          fs::absolute(inv.source).lexically_normal().string(), {}, info.env);
   cache.Put(slot::Manifest(request_key), manifest.text);
   cache.Put(slot::Object(manifest.result_key), PackFiles(info.outputs, inv.extra_filename));
   cache.Put(slot::Stderr(manifest.result_key), run.stderr_text);

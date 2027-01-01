@@ -54,26 +54,52 @@ import ../../ll/llvm/subproject.nix
       {
         name = "gfortran";
         run = ''
-          # on windows the static runtime is .static (beside where a DLL's import library would
-          # go), flang links -lflang_rt.runtime
-          for f in (glob $"($c.out)/lib/clang/*/lib/*/libflang_rt.runtime.static.a") { cp $f ($f | str replace ".static.a" ".a") }
-          # "@/" is jig's own prefix (driver.cc), so the conf survives the move to the store
-          let rt = (files --dirs $"($c.out)/lib/clang/*/lib/*" | first | str replace $c.out "@")
-          let finclude = (files --dirs $"($c.out)/lib/clang/*/finclude/flang/*" | first | str replace $c.out "@")
-          mkdir $"($c.out)/bin" $"($c.out)/etc"
-          let fflags = [-B${toolchain}/bin ${lib.join " " target} $"-resource-dir=($c.platform.sysroot)/lib/clang" -rtlib=compiler-rt -fintrinsic-modules-path $finclude $"-L($rt)"]
-          open "${toolchain}/etc/jig.json" | reject flags cxxflags prefix-map | merge {fc: "${flang}", fflags: $fflags} | save $"($c.out)/etc/jig.json"
-          cp "${toolchain}/etc/roots" $"($c.out)/etc/"
-          cp "${toolchain}/bin/jig" $"($c.out)/bin/"
-          for n in [gfortran flang fortran] { ln -s jig $"($c.out)/bin/($n)" }
+          -- on windows the static runtime is .static (beside where a DLL's import library would
+          -- go), flang links -lflang_rt.runtime
+          for _, f in b.out:glob("lib/clang/*/lib/*/libflang_rt.runtime.static.a") do
+            f:copy(f.parent / "libflang_rt.runtime.a")
+          end
+          -- "@/" is jig's own prefix (driver.cc), so the conf survives the move to the store
+          local function in_prefix(glob: string): string
+            local dir = b.out:dirs(glob)[1]
+            assert(dir, `no {glob} in the output`)
+            return `@/{dir:from(b.out)}`
+          end
+          local fflags = {
+            "-B${toolchain}/bin",
+            ${lib.join ", " (map builtins.toJSON target)},
+            `-resource-dir={b.platform.sysroot}/lib/clang`,
+            "-rtlib=compiler-rt",
+            "-fintrinsic-modules-path",
+            in_prefix("lib/clang/*/finclude/flang/*"),
+            `-L{in_prefix("lib/clang/*/lib/*")}`,
+          }
+          local conf = lists.filter(b.json.pairs(b.json.read("${toolchain}/etc/jig.json")), function(entry)
+            return not table.find(w "flags cxxflags prefix-map", entry[1])
+          end)
+          conf = lists.concat(conf, { { "fc", "${flang}" }, { "fflags", fflags } } :: { { any } })
+          local bin, etc = (b.out / "bin"):mkdir(), (b.out / "etc"):mkdir();
+          (etc / "jig.json"):write(b.json.encode(b.json.object(conf), 2))
+          b.path("${toolchain}/etc/roots"):real():copy(etc / "roots")
+          b.path("${toolchain}/bin/jig"):real():copy(bin / "jig")
+          for _, name in w "gfortran flang fortran" do
+            (bin / name):link("jig")
+          end
         '';
       }
       {
         name = "hello.f90";
         run = ''
-          "program h\n use iso_fortran_env\n print *, compiler_version()\nend program\n" | save hello.f90
-          x $"($c.out)/bin/gfortran" hello.f90 -o hello
-          if not $c.platform.cross { x ./hello }
+          (b.cwd / "hello.f90"):write [[
+          program h
+           use iso_fortran_env
+           print *, compiler_version()
+          end program
+          ]]
+          b.run { "?/bin/gfortran hello.f90 -o hello", b.out }
+          if not b.platform.cross then
+            b.run "./hello"
+          end
         '';
       }
     ];

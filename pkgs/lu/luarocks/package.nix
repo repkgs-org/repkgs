@@ -1,4 +1,4 @@
-# the Lua package manager, a build tool here (builder/systems/luarocks.nu, `uptrack lock`): pure Lua,
+# the Lua package manager, a build tool here (builder/systems/luarocks.luau, `uptrack lock`): pure Lua,
 # its hand-written configure takes only --prefix and --with-lua. It unpacks .src.rock with unzip
 # and would compile C modules with a literal `gcc`: the installed config says cc.
 {
@@ -22,9 +22,9 @@ package {
     {
       name = "cc";
       run = ''
-        for f in (files $"($c.out)/etc/luarocks/config-*.lua") {
-          "\nvariables.CC = \"cc\"\nvariables.LD = \"cc\"\n" | save -a $f
-        }
+        for _, f in b.out:glob("etc/luarocks/config-*.lua") do
+          f:write(`{f:read()}\nvariables.CC = "cc"\nvariables.LD = "cc"\n`)
+        end
       '';
     }
   ];

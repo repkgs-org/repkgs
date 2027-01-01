@@ -10,10 +10,16 @@ package {
     {
       name = "build";
       run = ''
-        mkdir $"($c.out)/lib"
-        (x cc -shared -O2 -o $"($c.out)/lib/libgcc_s.so.1" $"($c.src)/gcc_s.c"
-          $"-Wl,--version-script=($c.src)/gcc_s.ver" -Wl,-soname,libgcc_s.so.1
-          -Wl,--whole-archive $"${toolchain.sysroot}/lib/libunwind.a" -Wl,--no-whole-archive -nostdlib++)
+        b.run {
+          [[
+            cc -shared -O2 -o ?/libgcc_s.so.1 ?/gcc_s.c
+              -Wl,--version-script=?/gcc_s.ver -Wl,-soname,libgcc_s.so.1
+              -Wl,--whole-archive ${toolchain.sysroot}/lib/libunwind.a -Wl,--no-whole-archive -nostdlib++
+          ]],
+          (b.out / "lib"):mkdir(),
+          b.src,
+          b.src,
+        }
       '';
     }
   ];

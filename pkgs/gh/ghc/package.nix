@@ -1,4 +1,4 @@
-# GHC from source, booted by ghc-bootstrap. hadrian is a cabal project in hadrian/, ghc.nu runs
+# GHC from source, booted by ghc-bootstrap. hadrian is a cabal project in hadrian/, ghc.luau runs
 # configure, hadrian binary-dist-dir and that bindist's install.
 {
   package,

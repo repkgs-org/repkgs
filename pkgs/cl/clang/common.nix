@@ -42,7 +42,7 @@ import ../../ll/llvm/subproject.nix
     phases.after.set."cmake.install" = [
       {
         name = "clang-tblgen";
-        run = "cp $\"bin/clang-tblgen($c.platform.ext.exe)\" $\"($c.out)/bin/\"";
+        run = ''core.install_bins(b, b.cwd / "bin", { `clang-tblgen{b.platform.ext.exe}` })'';
       }
     ];
     bin.set = [ ];

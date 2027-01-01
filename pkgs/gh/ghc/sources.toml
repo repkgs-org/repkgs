@@ -1,8 +1,12 @@
 [upstream]
-purl = 'pkg:generic/ghc?url=https://downloads.haskell.org/~ghc/&regex=href="(\d+\.\d+\.\d{1,2})/"'
+purl = "pkg:generic/ghc"
 
 [locks]
 hackage = "hadrian"
+
+[watch]
+url = "https://downloads.haskell.org/~ghc/"
+pattern = 'href="(%d+%.%d+%.%d%d?)/"'
 
 [[source]]
 key = "default"

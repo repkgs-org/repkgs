@@ -1,5 +1,5 @@
-# Upstream's bun binary run under our dynamic linker (`prebuilt`), a build tool for the bun build
-# system like `rust` is for cargo. From source later (docs/plan.md).
+# Upstream's binary under our dynamic linker, for the bun build system. Building it from source is in
+# docs/plan.md
 {
   package,
 }:

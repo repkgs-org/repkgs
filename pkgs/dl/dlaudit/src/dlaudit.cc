@@ -1,13 +1,12 @@
-// rtld-audit(7) module: names a dlopen that found nothing. The dynamic loader asks
-// la_objsearch for every name it looks up and tells la_objopen about every object it maps.
-// A search by soname with no open before the next search or exit was a failed dlopen: those
-// go to $DLAUDIT_OUT as "<name>\n". Names with a slash (gconv modules, plugins by path) fail
-// loudly on their own; glibc's optional loads by soname (nss, libidn2, libgcc_s for unwinding)
-// are not the package's business.
+// rtld-audit(7) module that reports failed dlopen calls. The dynamic loader calls la_objsearch for every name
+// it looks up and la_objopen for every object it maps. If a soname is searched but nothing is opened before the
+// next search or exit, the dlopen failed, and the name goes to $DLAUDIT_OUT as "<name>\n". Names with a slash
+// (gconv modules, plugins) are ignored, because those fail loudly on their own. So are libraries that glibc
+// loads optionally (nss, libidn2, libgcc_s for unwinding).
 //
-// Loaded into a namespace of its own before libc is fully up and run inside the loader's lock:
-// no allocation, no iostreams, no exceptions, nothing but string_view over fixed buffers and
-// raw syscalls. Built -nostdlib++ so it drags no libc++ into the audited process.
+// The module is loaded into its own namespace before libc is fully initialised, and it runs under the loader's
+// lock. So it must not allocate, throw or use iostreams, and only uses fixed buffers and raw syscalls.
+// -nostdlib++ keeps libc++ out of the audited process
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <link.h>
@@ -24,10 +23,10 @@ namespace {
 constexpr std::array<std::string_view, 4> kGlibcOwn{"libnss_", "libnsl", "libidn2", "libgcc_s.so"};
 constexpr size_t kMaxName = 255;
 
-// the module's whole state: process-global by nature (one loader, callbacks serialised by its lock)
+// All state is global, because there is one loader and its lock serialises the callbacks
 struct State {
   int out = -1;
-  std::array<char, kMaxName + 1> pending{};  // soname searched and not yet opened, then '\n'
+  std::array<char, kMaxName + 1> pending{};  // soname that was searched but not opened yet, plus '\n'
   size_t pending_len = 0;
 };
 State g_state;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
@@ -39,9 +38,9 @@ auto Ignored(std::string_view name) -> bool {
 
 void Flush() {
   if (g_state.pending_len > 0 && g_state.out >= 0) {
-    // pending_len <= kMaxName by Ignored(); at() would pull libc++'s verbose_abort into the .so
+    // Ignored() guarantees pending_len <= kMaxName. at() would link libc++'s verbose_abort
     g_state.pending[g_state.pending_len] = '\n';  // NOLINT(*-avoid-unchecked-container-access,*-constant-array-index)
-    // a short write loses one diagnostic line of a build that is failing anyway
+    // A short write only loses one line of a build that fails anyway
     static_cast<void>(::write(g_state.out, g_state.pending.data(), g_state.pending_len + 1));
   }
   g_state.pending_len = 0;
@@ -63,8 +62,8 @@ auto la_version(unsigned version) -> unsigned {
   return version;
 }
 
-// LA_SER_ORIG is the name as dlopen/DT_NEEDED gave it, later flags are the loader trying
-// directories for that same name
+// LA_SER_ORIG passes the name as given to dlopen or in DT_NEEDED. Other flags are attempts to find the same
+// name in a directory
 auto la_objsearch(const char* name, uintptr_t* /*cookie*/, unsigned flag) -> char* {
   if (flag == LA_SER_ORIG) {
     Flush();
@@ -77,7 +76,7 @@ auto la_objsearch(const char* name, uintptr_t* /*cookie*/, unsigned flag) -> cha
   return const_cast<char*>(name);  // NOLINT(cppcoreguidelines-pro-type-const-cast): the interface's signature
 }
 
-// opened under its soname or a versioned alias of what was asked (libfoo.so -> libfoo.so.1)
+// Accepts the soname itself or a longer version of it (libfoo.so -> libfoo.so.1)
 // NOLINTNEXTLINE(misc-const-correctness): the rtld-audit(7) signature
 auto la_objopen(struct link_map* map, Lmid_t /*lmid*/, uintptr_t* /*cookie*/) -> unsigned {
   std::string_view opened(map->l_name);
@@ -90,7 +89,7 @@ auto la_objopen(struct link_map* map, Lmid_t /*lmid*/, uintptr_t* /*cookie*/) ->
   return 0;
 }
 
-// DT_NEEDED phase over: anything pending there already failed loudly
+// Program start is over. A missing DT_NEEDED library would already have failed loudly
 void la_preinit(uintptr_t* /*cookie*/) { Flush(); }
 
 [[gnu::destructor]] void dlaudit_fini() { Flush(); }

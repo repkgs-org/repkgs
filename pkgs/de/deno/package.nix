@@ -1,5 +1,5 @@
-# Upstream's deno binary under our dynamic linker (`prebuilt`), the build tool of the deno build
-# system, as bun and rust are. From source (cargo + rusty_v8) later.
+# Upstream's binary under our dynamic linker, for the deno build system. Building it from source is in
+# docs/plan.md
 {
   package,
   pkgs,

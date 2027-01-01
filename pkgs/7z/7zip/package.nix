@@ -9,10 +9,18 @@ package {
     {
       name = "build";
       run = ''
-        cd CPP/7zip/Bundles/Alone2
-        let arch = ({x86_64: "_x64", aarch64: "_arm64"} | get -o $c.platform.cpu | default "")
-        x make $"-j($c.njobs)" -f $"../../cmpl_clang($arch).mak" CC=cc CXX=c++ DISABLE_RAR_COMPRESS=true USE_ASM= "CFLAGS_WARN_WALL=-Wall -Wextra" LFLAGS_STRIP= "CFLAGS_DEBUG=-g -DNDEBUG" $"O=($c.build)"
-        install-bins $c.build [7zz]
+        local arch = if b.platform.cpu == "x86_64" then "_x64" elseif b.platform.cpu == "aarch64" then "_arm64" else ""
+        b.run {
+          [[
+            make -j? -f ../../cmpl_clang?.mak CC=cc CXX=c++ DISABLE_RAR_COMPRESS=true USE_ASM=
+              CFLAGS_WARN_WALL="-Wall -Wextra" LFLAGS_STRIP= CFLAGS_DEBUG="-g -DNDEBUG" O=?
+          ]],
+          b.njobs,
+          arch,
+          b.build,
+          cwd = b.cwd / "CPP/7zip/Bundles/Alone2",
+        }
+        core.install_bins(b, b.build, { "7zz" })
       '';
     }
   ];

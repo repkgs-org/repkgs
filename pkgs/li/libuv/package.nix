@@ -15,7 +15,11 @@ package {
   phases.after."cmake.install" = lib.on (platform.abi == "msvc") [
     {
       name = "shared-only";
-      run = ''rm $"($c.out)/lib/libuv.lib" $"($c.out)/lib/pkgconfig/libuv-static.pc"'';
+      run = ''
+        for _, name in { "libuv.lib", "pkgconfig/libuv-static.pc" } do
+          (b.out / "lib" / name):remove()
+        end
+      '';
     }
   ];
 }

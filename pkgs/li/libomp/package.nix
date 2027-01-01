@@ -26,7 +26,7 @@ package (
   }
   # kmp_wrapper_getpid.h only typedefs pid_t under a cl-style driver, ours is gcc-style on msvc too
   // on (platform.libc == "msvc") { cc.cflags = [ "-Dpid_t=int" ]; }
-  # not on x86_64 Windows yet: z_Windows_NT-586_asm.asm needs MASM (llvm-ml, added to cc separately)
+  # not on x86_64 Windows yet: z_Windows_NT-586_asm.asm needs MASM (llvm-ml is in the toolchain)
   // on (platform.cpu == "x86_64") {
     platforms.os = [
       "linux"

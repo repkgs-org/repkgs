@@ -82,7 +82,6 @@ void CheckDenied(FixupContext& ctx, const fs::path& path, std::string_view data)
   }
 }
 
-// one RUNPATH element: its text, the directory it denotes, whether ld.so must still search it
 void FixOne(FixupContext& ctx, const fs::path& path) {
   if (path.extension() == ".debug") {
     return;

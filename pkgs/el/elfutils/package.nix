@@ -40,11 +40,11 @@ package {
   phases.after."autotools.install" = {
     name = "scrub";
     run = ''
-      # eu-make-debug-archive is a shell script whose UNSTRIP and AR defaults are
-      # $out/bin/eu-*, and no relocatable output may name its own install prefix. The script
-      # is the only file left that does, so point it beside itself.
-      let f = $"($c.out)/bin/eu-make-debug-archive"
-      open --raw $f | str replace -a $"($c.out)/bin/" '$(dirname "$0")/' | save -f $f
+      -- eu-make-debug-archive is a shell script whose UNSTRIP and AR defaults are
+      -- $out/bin/eu-*, and no relocatable output may name its own install prefix. The script
+      -- is the only file left that does, so point it beside itself.
+      local f = b.out / "bin/eu-make-debug-archive"
+      f:replace(`{b.out}/bin/`, '$(dirname "$0")/')
     '';
   };
   bin = [

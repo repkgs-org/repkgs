@@ -1,5 +1,9 @@
 [upstream]
-purl = 'pkg:generic/krb5?url=https://kerberos.org/dist/&regex=krb5-([0-9.]+)\.tar'
+purl = "pkg:generic/krb5"
+
+[watch]
+url = "https://kerberos.org/dist/"
+pattern = 'krb5%-([0-9.]+)%.tar'
 
 [[source]]
 key = "default"

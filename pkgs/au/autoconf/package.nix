@@ -10,7 +10,7 @@ package {
   phases.before."autotools.configure" = [
     {
       name = "man-uptodate"; # no help2man
-      run = ''^touch ...(files $"($c.src)/man/*.1")'';
+      run = ''b.run { "touch ?", b.src:glob("man/*.1") }'';
     }
   ];
   buildDependencies = [
@@ -28,10 +28,13 @@ package {
     {
       name = "retarget";
       run = ''
-        let map = ([m4 perl bash] | each {|t| {from: (tool $t), to: $"(dep-root $t 'the scripts run it')/bin/($t)"} })
-        for f in (glob $"($c.out)/bin/*") {
-          edit $f {|| let t = $in; $map | reduce --fold $t {|m, acc| $acc | str replace -a $m.from $m.to } }
-        }
+        for _, f in b.out:glob("bin/*") do
+          local text = f:read()
+          for _, name in w "m4 perl bash" do
+            text = strings.replace(text, b.tool(name), core.dep_root(b, name, "the scripts run it") / "bin" / name)
+          end
+          f:write(text)
+        end
       '';
     }
   ];

@@ -7,9 +7,9 @@ key = "default"
 url = "https://www.python.org/ftp/python/{version}/Python-{version}.tar.xz"
 hash = "sha256-c6QNqpZEMZ6FCTUK66LSWDu6h65YKxh3/SpypGrIKZk="
 
-# PCbuild compiles its externals in from source (get_externals.bat's pins). bzip2, mpdecimal and
-# zstd are our packages' sources; liblzma.vcxproj is written against xz 5.2's file list,
-# sqlite3.vcxproj wants the amalgamation, and zlib-ng is not zlib
+# PCbuild compiles its externals from source. update.luau takes their versions from PCbuild/get_externals.bat.
+# bzip2, mpdecimal and zstd come from our packages. The others cannot: liblzma.vcxproj is written against the
+# file list of xz 5.2, sqlite3.vcxproj wants the amalgamation, and zlib-ng is not zlib
 [[source]]
 key = "zlib-ng"
 url = "https://github.com/python/cpython-source-deps/archive/refs/tags/zlib-ng-{zlib_ng}.tar.gz"

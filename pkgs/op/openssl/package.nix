@@ -31,7 +31,7 @@ package {
   phases.after."make.install" = [
     {
       name = "no-c_rehash";
-      run = "rm ($c.out)/bin/c_rehash";
+      run = ''(b.out / "bin/c_rehash"):remove()'';
     }
   ];
   tests.run = false;
