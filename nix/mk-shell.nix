@@ -1,17 +1,13 @@
-# A development shell made of this set's packages, for a flake that wants the tools without
-# nixpkgs' mkShell. `nix develop` never builds it: nix swaps the builder's arguments for its own
-# get-env.sh, builds that, and reads the environment back out. Two consequences shape the
-# derivation below.
+# A development shell from this set's packages, for flakes that do not want nixpkgs' mkShell
 #
-#   - The builder must be called `bash`. develop.cc refuses anything else: "'nix develop' only
-#     works on derivations that use 'bash' as their builder". A nu builder, which every package
-#     of this set uses, cannot be entered.
-#   - Everything the shell offers is a plain environment variable here. There is no setup script
-#     and no stdenv, so PATH and the probe paths are written out rather than derived from
-#     buildInputs. get-env.sh sources `$stdenv/setup` only when `stdenv` is set, and it is not.
+# `nix develop` never runs the builder. It replaces the arguments with its own get-env.sh, builds that, and
+# reads the environment back. This has two consequences:
 #
-# `nix develop` prepends PATH to the caller's rather than replacing it, and evaluates
-# `shellHook` on entry.
+#   - The builder must be called `bash`, or nix refuses with "'nix develop' only works on derivations that use
+#   'bash' as their builder". So a normal package, built by luau-host, cannot be entered
+#   - There is no stdenv or setup script, so PATH and the search paths are plain variables here
+#
+# `nix develop` prepends our PATH to the caller's and evaluates `shellHook` on entry
 {
   platform,
   toolchain,
@@ -20,12 +16,11 @@
 }:
 {
   name ? "repkgs-shell",
-  # their bin/ goes on PATH, their lib/pkgconfig on PKG_CONFIG_PATH
+  # bin/ of each goes on PATH, lib/pkgconfig on PKG_CONFIG_PATH
   packages ? [ ],
-  # the set's own cc wrapper, so `cc`, `c++` and the linker in the shell are the ones every
-  # package here was built with. false for a shell that compiles nothing
+  # Adds the cc wrapper that builds the packages. Use false for a shell that compiles nothing
   cc ? true,
-  # more variables, and a script to evaluate on entry
+  # More environment variables, and a script to run on entry
   env ? { },
   shellHook ? "",
 }:
@@ -36,12 +31,11 @@ let
     {
       inherit name shellHook;
       inherit (platform) system;
-      # get-env.sh walks `$outputs` to find where to write, and nix puts that variable in the
-      # environment only for a derivation that names its outputs. Without it the build writes
-      # nothing and `nix develop` fails with "failed to produce output path".
+      # Nix only sets `$outputs` for derivations that name their outputs. get-env.sh needs it to know where to
+      # write, and `nix develop` otherwise fails with "failed to produce output path"
       outputs = [ "out" ];
       builder = "${bash}/bin/bash";
-      # only reached by building the shell, which no one wants
+      # Only runs when somebody builds the shell
       args = [
         "-c"
         "echo 'this is a dev shell, enter it with `nix develop`' >&2; exit 1"
@@ -55,9 +49,8 @@ let
 in
 shell
 // {
-  # Everything the shell needs, as one derivation that can be built. nixpkgs' mkShell carries
-  # the same attribute, and a NixOS test that must run offline realises it to get the closure
-  # into the guest's store.
+  # The inputs of the shell as a derivation that can be built, like the attribute of nixpkgs' mkShell. Offline
+  # NixOS tests use it to copy the closure into the guest's store
   inputDerivation = derivation {
     name = "${name}-inputs";
     inherit (platform) system;

@@ -27,7 +27,7 @@ class Digest {
   std::string hex_;
 };
 
-// Which front end produced the key. Keeps C, rustc and Go entries apart in one server.
+// Which front end produced the key. Keeps C and rustc entries apart in one server. Go has its own slots
 enum class Tool : std::uint8_t { kCc, kRustc };
 
 class RequestKey {

@@ -1,2 +1,2 @@
-# `go.vendor = …; go.tags = …;` is the package spec vocabulary (one line per option), not an accident
+# Package specs set one option per line, like `go.vendor = …; go.tags = …;`
 disabled = ["repeated_keys"]

@@ -1,8 +1,8 @@
-# What cpython's package.nix adds to the interpreter:
-#   cpython.env { src | lock, … }     an environment: every locked dependency plus bin/python3
-#   cpython.project { src, … }        { package = the application; devEnv = an env whose python
-#                                     also imports the checkout named by $REPKGS_PROJECT }
-# Both are pyapp packages around fetch.pythonDeps. Example: tests/builder/pyproject.
+# The functions that cpython's package.nix adds to the interpreter:
+#   cpython.env { src | lock, … }     an environment with every locked dependency and bin/python3
+#   cpython.project { src, … }        { package = the application; devEnv = an environment whose python also
+#                                     imports the checkout at $REPKGS_PROJECT }
+# Both are pyapp packages with fetch.pythonDeps. Example: tests/builder/pyproject
 {
   package,
   fetch,
@@ -26,10 +26,42 @@ let
     ;
   norm = builtins.replaceStrings [ "_" "." ] [ "-" "-" ];
   namedBuild = names: map (n: buildPkgs.${n}) names;
-  # per PyPI name: C libraries to link, build tools, config settings (builder/sys-libs.nu)
+  # By PyPI name: C libraries to link, build tools and config settings (builder/sys_libs.luau)
   table = (builtins.fromJSON (readFile ../builder/sys-libs.json)).python;
 
-  # git sources: uv.lock has url?rev#sha and no content hash, so they are fetched here by commit
+  # Returns the package names. A mistake must not pass, because it would silently drop patches
+  checkOverrides =
+    pname: lockNames: overrides:
+    let
+      names = attrNames overrides;
+      gone = filter (n: !(elem n lockNames)) names;
+      unknown = concatLists (
+        map (
+          n:
+          map (k: "${n}.${k}") (
+            attrNames (
+              removeAttrs overrides.${n} [
+                "configSettings"
+                "env"
+                "patches"
+                "prefer"
+                "run"
+                "sys"
+                "tools"
+              ]
+            )
+          )
+        ) names
+      );
+    in
+    if gone != [ ] then
+      throw "${pname}: overrides for ${toString gone}, which uv.lock does not have"
+    else if unknown != [ ] then
+      throw "${pname}: unknown fields ${toString unknown} in overrides"
+    else
+      names;
+
+  # uv.lock has url?rev#sha for git sources but no content hash, so they are fetched here by commit
   gitSources =
     lock:
     concatLists (
@@ -57,20 +89,20 @@ let
   mk =
     mode:
     {
-      src, # the project (its pyproject.toml names it); with `lock`, only used for the name
-      lock ? null, # a uv.lock elsewhere than src/uv.lock
+      src, # the project. With `lock` it only provides the name
+      lock ? null, # a uv.lock outside of src
       name ? null,
       extras ? [ ],
-      groups ? [ ], # PEP 735 dependency groups, env and dev only
-      prefer ? "wheel", # or "sdist", for every package the lock has both for
-      # per locked package, by PyPI name: { prefer, sys, tools, patches, env, run (nu, in its
-      # unpacked source), configSettings }
+      groups ? [ ], # PEP 735 dependency groups, not for the packaged application
+      prefer ? "wheel", # or "sdist", where the lock file has both
+      # By PyPI name: { prefer, sys, tools, patches, env, configSettings, run }. `run` is Luau and runs in the
+      # unpacked source
       overrides ? { },
-      sys ? [ ], # extra C libraries by package name, on top of sys-libs.json
-      tools ? [ ], # extra build tools by package name
-      check ? [ ], # modules that must import from the result
+      sys ? [ ], # C libraries by package name, in addition to sys-libs.json
+      tools ? [ ], # build tools by package name
+      check ? [ ], # modules that must be importable from the result
       env ? { },
-      environ ? { }, # PEP 508 marker overrides, e.g. { platform_release = "6.6"; }
+      environ ? { }, # values for PEP 508 markers, e.g. { platform_release = "6.6"; }
     }:
     let
       pp = src + "/pyproject.toml";
@@ -104,15 +136,13 @@ let
             path = dirOf lock;
             name = "${pname}-lock";
           };
-      ovNames = attrNames overrides;
+      ovNames = checkOverrides pname (map (p: p.name) (lockData.package or [ ])) overrides;
       ov =
         n: k: d:
         overrides.${n}.${k} or d;
       locked = filter (n: table ? ${n}) (map (p: p.name) (lockData.package or [ ]));
       fromTable = k: concatLists (map (n: table.${n}.${k} or [ ]) locked);
-      tableSys = filter (n: pkgs ? ${n}) (
-        concatLists (map (n: if table.${n} ? pkg then [ table.${n}.pkg ] else [ ]) locked)
-      );
+      tableSys = concatLists (map (n: if table.${n} ? pkg then [ table.${n}.pkg ] else [ ]) locked);
     in
     package {
       name = if mode == "project" then pname else "${pname}-${mode}";
@@ -138,9 +168,7 @@ let
       };
       sys = sys ++ tableSys ++ concatLists (map (n: ov n "sys" [ ]) ovNames);
       buildDependencies = namedBuild (
-        tools
-        ++ filter (n: buildPkgs ? ${n}) (fromTable "tools")
-        ++ concatLists (map (n: ov n "tools" [ ]) ovNames)
+        tools ++ fromTable "tools" ++ concatLists (map (n: ov n "tools" [ ]) ovNames)
       );
       dependencies = [
         python

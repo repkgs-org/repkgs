@@ -1,4 +1,4 @@
-{ package, platform }:
+{ package }:
 package {
   name = "lowdown";
   # oconfigure knows ELF and Mach-O shared libraries
@@ -11,12 +11,20 @@ package {
     {
       name = "oconfigure";
       run = ''
-        "HAVE_SECCOMP_FILTER=0\nHAVE_SANDBOX_INIT=0\nHAVE_PLEDGE=0\n" | save configure.local
-        # dash: it relies on echo expanding \n
-        x sh ./configure $"PREFIX=($c.out)" $"MANDIR=($c.out)/share/man" LINK_METHOD=shared LINKER_SOSUFFIX=${
-          if platform.os == "macos" then "dylib" else "so"
+        (b.cwd / "configure.local"):write [[
+        HAVE_SECCOMP_FILTER=0
+        HAVE_SANDBOX_INIT=0
+        HAVE_PLEDGE=0
+        ]]
+        -- dash: it relies on echo expanding \n
+        local suffix = if b.platform.os == "macos" then "dylib" else "so"
+        b.run {
+          "sh ./configure PREFIX=? MANDIR=?/share/man LINK_METHOD=shared LINKER_SOSUFFIX=?",
+          b.out,
+          b.out,
+          suffix,
         }
-        $env.LD_LIBRARY_PATH = $env.PWD # for regress
+        b.env.LD_LIBRARY_PATH = b.cwd.text -- for regress
       '';
     }
   ];

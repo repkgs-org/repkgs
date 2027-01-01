@@ -7,8 +7,7 @@ package {
     {
       name = "build";
       run = ''
-        mkdir $"($c.out)/bin"
-        x cc tz.c -o $"($c.out)/bin/tz"
+        b.run { "cc tz.c -o ?/tz", (b.out / "bin"):mkdir() }
       '';
     }
   ];

@@ -23,7 +23,11 @@ package {
   phases.before."autotools.test" = [
     {
       name = "example-dirs";
-      run = "mkdir examples/c++/glr examples/c/calc examples/c/glr examples/c/mfcalc examples/c/pushcalc examples/c/rpcalc";
+      run = ''
+        for _, dir in w "c++/glr c/calc c/glr c/mfcalc c/pushcalc c/rpcalc" do
+          (b.cwd / "examples" / dir):mkdir()
+        end
+      '';
     }
   ];
 }

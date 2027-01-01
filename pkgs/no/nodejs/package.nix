@@ -1,4 +1,5 @@
-# Node.js LTS with npm. V8, libuv, nghttp2, c-ares, ICU (small) stay bundled; zlib and openssl are ours.
+# Node.js LTS with npm. V8 and ICU (small) are bundled, the libraries that configure can take from outside are
+# ours
 {
   package,
   pkgs,

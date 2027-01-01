@@ -3,7 +3,7 @@ purl = "pkg:generic/libxml2"
 
 [watch]
 url = "https://download.gnome.org/sources/libxml2/cache.json"
-regex = 'libxml2-([0-9]+\.[0-9]+\.[0-9]+)\.tar'
+pattern = 'libxml2%-([0-9]+%.[0-9]+%.[0-9]+)%.tar'
 
 [[source]]
 key = "default"

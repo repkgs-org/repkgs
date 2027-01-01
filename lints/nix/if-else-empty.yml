@@ -1,4 +1,4 @@
-# `on` (nix/lib.nix) is a package.nix argument for exactly this
+# package.nix files get `on` (nix/lib.nix) for this
 id: if-else-empty
 language: nix
 severity: error

@@ -1,5 +1,5 @@
-# The package set for one platform and what it is made from: { pkgs, bootstrap, buildSystems }.
-# default.nix is `pkgs` alone; nix/checks.nix reads the rest.
+# The package set for one platform together with its bootstrap, build systems and shell functions. default.nix
+# returns only `pkgs`
 {
   system ? builtins.currentSystem,
   platform ? system,
@@ -30,7 +30,8 @@ let
     cross = platform != system;
     buildRustTriple = (platforms.forSystem system "glibc").rustTriple;
     buildTriple = (platforms.forSystem system "glibc").gnuTriple;
-    # its address cap is $QEMU_RESERVED_VA (builder/prepare.nu), build systems want one word here
+    # builder/prepare.luau passes the address limit in $QEMU_RESERVED_VA, because build systems accept only one
+    # word here
     emulator =
       if cross && os == "linux" then
         [ "${buildPkgs.qemu}/bin/qemu-${stage.platform.names.qemu}" ]
@@ -51,12 +52,13 @@ let
           system
           overrides
           packages
+          features
           ;
       }).pkgs
     else
       self;
 
-  # build systems that spawn `sh` by name get the seed's dash
+  # Build systems that start `sh` by name get dash from the seed
   lib = import ./lib.nix;
   inherit (lib) on when;
   buildSystems = import ./build-systems.nix {
@@ -65,9 +67,9 @@ let
     pkgs = self;
     sh = bootstrap.seed;
   };
-  # On PATH after the toolchain and the build systems' tools. GNU userland precedes the seed because
-  # build scripts in the wild need more than toybox. llvm brings the object tools, the seed bsdtar,
-  # nu, sh. `bootstrap` is what the base userland itself is built with (`bootstrapTools = true`).
+  # The end of PATH, after the toolchain and the build systems' tools. The GNU tools come before the seed
+  # because many build scripts need more than toybox. `bootstrap` is for the GNU tools themselves
+  # (`bootstrapTools = true`)
   baseTools = {
     full =
       (with buildPkgs; [
@@ -94,9 +96,9 @@ let
 
   package = import ./package.nix {
     platform = plat;
-    nu = bootstrap.seed;
+    inherit (bootstrap) luau seed;
     inherit lib;
-    # `prebuilt = true` patches upstream ELFs with it (builder/implant.nu)
+    # For `prebuilt = true` (builder/implant.luau)
     relocTools = [ buildPkgs.formatelf ];
     inherit
       toolchain
@@ -105,9 +107,9 @@ let
       buildSystems
       baseTools
       ;
-    # identity when there are none, so the common case allocates nothing per package
+    # null without overrides, so the common case allocates nothing per package
     edit = if overrideTree == { } then null else ov.apply self overrideTree;
-    # [pin] sys names resolve here
+    # For `sys` in [pin], which names packages
     pkgs = self;
   };
 
@@ -120,7 +122,7 @@ let
   fetch = import ./fetch.nix {
     inherit (bootstrap.stage0) jig;
     sevenzip = buildPkgs."7zip";
-    nu = bootstrap.seed;
+    inherit (bootstrap) luau seed;
     inherit system;
     inherit (plat) cpu;
   };
@@ -135,7 +137,7 @@ let
     platform = plat;
     pkgs = self;
     inherit lib on when;
-    # cpython's package.nix adds .env/.project with this (nix/python.nix)
+    # For cpython's `.env` and `.project`
     pythonProject =
       package: python:
       import ./python.nix {
@@ -149,7 +151,7 @@ let
       };
   };
   readSources = import ./sources.nix {
-    unpacker = bootstrap.seed;
+    inherit (bootstrap) fetcher;
     inherit system;
   };
   callPackage =
@@ -159,19 +161,17 @@ let
       sources = if builtins.pathExists st then readSources st else null;
     in
     callWith (import (dir + "/package.nix")) dir name sources null;
-  # one package.nix evaluated under `name`: `fn` its function, `edit0` what `variant` adds on
-  # top of the spec (identity for the package itself). `variant pkgs.llvm { … }` re-enters here
-  # with llvm's function, so the base body sees this name's sources and features
+  # Evaluates one package.nix as `name`. `edit0` holds the edits from `variant`, or null. `variant pkgs.llvm { …
+  # }` comes back here with llvm's function, so its body sees the sources and features of the new name
   callWith =
     fn: dir: name: sources: edit0:
     let
       formals = builtins.functionArgs fn;
       edit = if edit0 == null then (a: a) else edit0;
       local = overrideTree.${name}.features or { };
-      # default <- set-wide <- overrides.<name>.features, for a package.nix that takes `features`.
-      # Its declaration is read by one more call whose `package` just returns it: lazy (no spec
-      # is built), and the real call's dependencies may then depend on feature values. One that
-      # declares features without reading them only pays when overridden
+      # A package.nix that takes `features` is called twice. The first call only returns its declaration,
+      # without building a spec, so in the second call the dependencies can depend on feature values. A package
+      # that declares features but does not read them is called twice only when they are overridden
       resolved =
         if formals ? features || local != { } then
           feat.resolve name
@@ -201,9 +201,9 @@ let
                 package sources dir resolved fn
               else
                 args: package sources dir resolved fn (edit0 args);
-            # another package's spec under this name, edited with override verbs: this function
-            # again with the base's package.nix. Own sources.toml when the directory has one
-            # (llvm22: another pin), else the base's (rust-std: same tarball). A list of trees merges
+            # Another package's spec under this name, with edits. Uses the sources.toml in this directory if
+            # there is one (llvm22 has its own pin), else the base's (rust-std shares the tarball). A list of
+            # trees is merged
             variant =
               base: tree:
               callWith base.fn base.dir name (if sources == null then base.sources else sources) (
@@ -215,7 +215,6 @@ let
     in
     result;
 
-  # pkgs/<first two letters>/<name>/package.nix, attribute name == directory name
   unknownOverrides = ov.unknown (self // aliases) overrideTree;
   self =
     builtins.listToAttrs (
@@ -238,7 +237,6 @@ let
     )
     // builtins.mapAttrs (n: dir: callPackage dir n) packages
     // aliases;
-  # unversioned names for the default line of multi-version packages (pkgs/aliases.toml)
   aliases = builtins.mapAttrs (
     alias: target:
     if builtins.pathExists (../pkgs + "/${builtins.substring 0 2 alias}/${alias}/package.nix") then
@@ -248,7 +246,7 @@ let
   ) (builtins.fromTOML (builtins.readFile ../pkgs/aliases.toml));
 in
 {
-  # attrNames alone would not force the platform: `list --for typo` showed this machine's set
+  # `attrNames` alone does not evaluate the platform, so `list --for typo` would show this machine's set
   pkgs = builtins.seq stage (
     if unknownOverrides != [ ] then
       throw "overrides: no packages named ${toString unknownOverrides}"
@@ -256,12 +254,11 @@ in
       self
   );
   inherit bootstrap buildSystems toolchain;
-  # a dev shell from this set's packages (nix/mk-shell.nix): mkShell carries the set's cc
-  # wrapper, mkShellNoCC does not
+  # mkShell includes the cc wrapper, mkShellNoCC does not
   inherit mkShell;
   mkShellNoCC = args: mkShell (args // { cc = false; });
   bundle = import ./bundle.nix {
-    nu = bootstrap.seed;
+    inherit (bootstrap) luau;
     tools = [ buildPkgs.formatelf ] ++ baseTools.bootstrap;
     tree = ../builder;
   };

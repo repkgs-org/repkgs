@@ -1,5 +1,9 @@
 [upstream]
-purl = "pkg:generic/generate-ninja?url=https://deb.debian.org/debian/pool/main/g/generate-ninja/&regex=generate-ninja_(0%5C.0~git%5Cd%2B%5C.%5B0-9a-f%5D%2B)%5C.orig%5C.tar%5C.gz"
+purl = "pkg:generic/generate-ninja"
+
+[watch]
+url = "https://deb.debian.org/debian/pool/main/g/generate-ninja/"
+pattern = 'generate%-ninja_(0%.0~git%d+%.[0-9a-f]+)%.orig%.tar%.gz'
 
 [[source]]
 key = "default"

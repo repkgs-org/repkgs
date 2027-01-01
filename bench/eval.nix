@@ -1,5 +1,5 @@
-# bench/eval.nu's expressions: `pairs` (our supported packages that have a nixpkgs twin),
-# `ours`/`theirs` <names-json> (those as one attrset of derivations, what nix-instantiate walks)
+# `pairs` are our supported packages that nixpkgs has too. `ours` and `theirs` take a JSON list of names and
+# return those packages as one attrset for nix-instantiate
 let
   repo = ../.;
   ours = import repo { };
@@ -8,7 +8,7 @@ let
     overlays = [ ];
   };
   inherit (nixpkgs) lib;
-  # our name -> nixpkgs attribute path where they differ
+  # nixpkgs attribute paths that differ from our names
   alias = {
     "7zip" = "_7zz";
     bdw-gc = "boehmgc";
@@ -58,7 +58,7 @@ let
       })
       (builtins.filter (n: ours.${n}.supported or false && ours.${n} ? drvPath) (builtins.attrNames ours))
   );
-  # builtins only: timing `ours` must not load nixpkgs' lib
+  # Only uses builtins, because timing `ours` must not load the lib of nixpkgs
   pick =
     f: names:
     builtins.listToAttrs (

@@ -1,15 +1,15 @@
-# CONFIG_SITE for every autoconf configure (builder/prepare.nu, bootstrap/run.nu). Answers that are
+# CONFIG_SITE for every autoconf configure (builder/prepare.luau, bootstrap/). Answers that are
 # facts of our platforms (Linux >= 5.10 glibc or musl, macOS >= 14, clang/lld, LP64 little endian), not of any
 # package: mostly AC_RUN_IFELSE probes, which cannot run when cross compiling and would otherwise
 # fall back to pessimistic guesses (gnulib then builds replacement functions). Package-specific
-# probe results are cached separately per (script, toolchain, deps) by jig, see builder/core.nu.
-# configure sources this as sh. $host is always set (autotools.nu passes --host even
+# probe results are cached separately per (script, toolchain, deps) by jig, see builder/build_cache.luau.
+# configure sources this as sh. $host is always set (autotools.luau passes --host even
 # natively); the fallbacks cover scripts sourcing this without it.
 
-# builder/systems/autotools.nu: build paths kept out of configure's recorded argv
+# builder/systems/autotools.luau: build paths kept out of configure's recorded argv
 test "$prefix" = NONE && prefix=${PKGS_PREFIX:-NONE}
 test "$cache_file" = /dev/null && cache_file=${PKGS_CONFIG_CACHE:-/dev/null}
-# our layout has no sbin/ (finish.nu layout-check)
+# our layout has no sbin/ (finish.luau check_layout)
 test "$sbindir" = '${exec_prefix}/sbin' && sbindir='${exec_prefix}/bin'
 
 case "${host:-$(uname -m)}" in

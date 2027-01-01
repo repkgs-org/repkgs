@@ -1,21 +1,22 @@
-# Overrides: edit package specs from outside the tree (docs/design.md "Overrides"), and the same
-# verbs in-tree as `variant pkgs.llvm { cmake.defs.merge = { … }; }` in a package.nix.
+# Edits package specs from outside the tree (docs/design.md "Overrides"). `variant pkgs.llvm { … }` in a
+# package.nix uses the same verbs
 #
 #   import ./. { overrides = { jq.autotools.flags.append = [ "--x" ]; }; }
 #
-# A tree of <package>.<field>….<verb>. Verbs:
-#   set      replace the value (creates the field if missing)
-#   append   add to the end of a list        prepend  add to the front
-#   merge    // into an attrset               remove   drop list elements / attr names, or `true`: the field
-#   edit     on a package only: a function spec -> spec, applied after the other verbs
-#   features on a package only: { <feature> = value; }, no verbs (nix/features.nix)
-# One node applies as set, remove, merge, prepend/append: `merge`/`append`/`prepend` create a
-# missing field (or refill one `remove = true` dropped), and a list `remove` also filters what
-# merge/append/prepend add. In dependencies/buildDependencies a string names a package of the
-# final set, and remove matches by package name. `overrides` may be a list of trees: they are
-# merged first (set/edit: last wins, list verbs concatenate, `remove = true` beats element
-# removes), then applied once per package. Unknown package, remove of a missing field, a verb
-# argument of the wrong type, or a verb that does not fit the value's type is an error.
+# A tree of <package>.<field>….<verb>:
+#   set      replaces the value, or creates the field
+#   append   adds to the end of a list, prepend to the front
+#   merge    merges into an attrset with //
+#   remove   drops list elements or attribute names, or the whole field with `true`
+#   edit     only on a package: a function spec -> spec, applied last
+#   features only on a package: { <feature> = value; } without verbs (nix/features.nix)
+#
+# Within one node the order is set, remove, merge, prepend and append. merge, append and prepend create a
+# missing field. A list `remove` also filters what they add, so a later tree can take back what an earlier one
+# added. In dependency lists a string names a package of the final set, and remove matches by package name. A
+# list of trees is merged first: for set and edit the last one wins, lists are concatenated, and `remove = true`
+# wins over removing elements. Unknown packages, removing a missing field, and verbs that do not fit the type of
+# the value are errors
 let
   inherit (builtins)
     all
@@ -45,7 +46,7 @@ let
     trees:
     zipAttrsWith (
       name: vals:
-      # a field that happens to be called like a verb (phases.remove) holds verb nodes itself
+      # A field can have the name of a verb (phases.remove) and then holds verb nodes itself
       if elem name verbs && all isVerbNode vals then
         mergeTrees vals
       else if name == "set" || name == "edit" then
@@ -66,7 +67,6 @@ let
         throw "overrides: conflicting values at ${name}"
     ) trees;
 
-  # dependency lists: strings resolve in pkgs, remove matches by package name
   depFields = [
     "dependencies"
     "buildDependencies"
@@ -96,7 +96,7 @@ let
       dropped =
         if drop then map (r: if isDeps && !isString r then pname r else r) (arg "remove" "list") else [ ];
       keep = d: !(elem (if isDeps then pname d else d) dropped);
-      # the value the other verbs edit: set, else the field, else what merge/append imply
+      # The value that the other verbs edit
       start =
         if node ? set then
           (if isDeps then arg "set" "list" else node.set)
@@ -110,7 +110,8 @@ let
           (if has then null else fail "remove: no such field")
         else
           fail "no such field (use .set to create it)";
-      # remove also filters what merge/append/prepend add, so a later tree can take back an earlier one's
+      # Also filters what merge, append and prepend add, so a later tree can take back an earlier one's
+      # additions
       afterRemove =
         if !drop then
           start
@@ -139,7 +140,7 @@ let
         ++ (if node ? append then arg "append" "list" else [ ])
       );
 
-  # walk tree and spec together. Returns the edited value, or null with remove = true handled by the caller
+  # Walks tree and spec together and returns the edited value. The caller handles `remove = true`
   walk =
     ctx: path: tree: has: old:
     if isVerbNode tree then
@@ -148,8 +149,8 @@ let
       throw "overrides: ${ctx.pkg}.${concatStringsSep "." path}: expected a verb (${concatStringsSep " " verbs}), got a ${typeOf tree}"
     else if tree ? edit then
       throw "overrides: ${ctx.pkg}.${concatStringsSep "." path}.edit: edit goes on the package, not a field"
-    # a verb name whose value is not itself a node was meant as a verb (a field called `remove`
-    # is still reachable: phases.remove.set = [ … ])
+    # A verb name without a verb node as its value was meant as a verb. A field called `remove` is still
+    # reachable with phases.remove.set = [ … ]
     else if any (k: elem k verbs && !isVerbNode tree.${k}) (attrNames tree) then
       throw "overrides: ${ctx.pkg}.${concatStringsSep "." path}: mixes verbs (${
         toString (filter (k: elem k verbs && !isVerbNode tree.${k}) (attrNames tree))
@@ -170,7 +171,7 @@ let
       in
       removeAttrs (cur // edited) removed;
 
-  # one package's subtree applied to its spec (also what `variant` in package.nix files uses)
+  # `variant` in package.nix files uses this too
   applyOne =
     pkgs: name: node: spec:
     if !isAttrs node then
@@ -184,8 +185,8 @@ let
           inherit pkgs;
         } [ ] (removeAttrs node [ "edit" ]) true spec
       );
-  # from the user's tree, where `<pkg>.features` is plain values that nix/set.nix resolved
-  # before the spec existed
+  # `<pkg>.features` has plain values that nix/set.nix resolves before the spec exists, so they are left out
+  # here
   apply =
     pkgs: tree: name: spec:
     if !(tree ? ${name}) then
@@ -195,7 +196,6 @@ let
     else
       applyOne pkgs name (removeAttrs tree.${name} [ "features" ]) spec;
 
-  # packages the tree names that the set lacks
   unknown = pkgs: tree: filter (n: !(pkgs ? ${n})) (attrNames tree);
 in
 {

@@ -8,17 +8,17 @@ nixpkgs.
   Cross compiling is `--argstr platform riscv64-linux`, not a second compiler.
 - **Relocatable outputs.** Binaries find their libraries relative to themselves. A store path
   copied elsewhere still runs, and upstream prebuilt binaries get the same treatment.
-- **Nushell builders.** No bash, no setup hooks, no string-typed phases. A build system is a
-  small nu module with `configure`, `build`, `test` and `install` phases.
+- **Luau builders.** No bash, no setup hooks, no string-typed phases. A build system is a
+  small Luau module with `configure`, `build`, `test` and `install` phases.
 - **A compile cache below Nix.** `cc`, `rustc`, `go` and configure probes are cached by content
   on the host, across derivations. Change a recipe and the derivation rebuilds, but almost
   nothing recompiles. The cache is a socket in the sandbox and not an input, so `.drv` hashes
   are the same with or without it.
 - **Cheap evaluation.** A package is a small attribute set that gets its arguments by name, as
   with `callPackage`. There are no overlays and no per-package fixpoints. Overrides are one
-  directory tree, out-of-tree packages one argument. The 175 packages repkgs shares with
-  nixpkgs instantiate in 0.4 s and 44 MB where nixpkgs needs 10 s and 570 MB.
-  [docs/eval.md](docs/eval.md) has the method, the [graphs](https://github.com/Mic92/repkgs/releases/tag/eval-2026-09-19)
+  directory tree, out-of-tree packages one argument. In September 2026 the packages repkgs shares
+  with nixpkgs instantiated 25 times faster and in a thirteenth of the memory.
+  [docs/eval.md](docs/eval.md) has the numbers, the method, the [graphs](https://github.com/Mic92/repkgs/releases/tag/eval-2026-09-19)
   and what the comparison does not show.
 - **Short bootstrap.** A small static seed reaches glibc in two stages. Rust, Go, Zig, GHC and
   OpenJDK are then built from source, each starting from its upstream binary.
@@ -28,10 +28,8 @@ is what comes next.
 
 ## Try it
 
-The daemon needs Nix master with [NixOS/nix#16459](https://github.com/NixOS/nix/pull/16459);
-[#16465](https://github.com/NixOS/nix/pull/16465) and
-[#16477](https://github.com/NixOS/nix/pull/16477) recommended (CA rebuilds after gc). [nix/nix](nix/nix/default.nix)
-builds it (`nix-build nix/nix`, flake `packages.x86_64-linux.nix`). On NixOS:
+The daemon needs Nix master with a few patches. [nix/nix](nix/nix/default.nix) lists them and builds
+it (`nix-build nix/nix`, flake `packages.x86_64-linux.nix`). On NixOS:
 
 ```nix
 nix.package = inputs.repkgs.packages.${pkgs.system}.nix; # or: import "${repkgs}/nix/nix" { inherit pkgs; }
@@ -85,10 +83,10 @@ package {
 
 `sources.toml` supplies version and tarball. `uses` names the build system, and the build system
 brings its tools, its phases (configure, build, test, install) and its options. Options
-are things like `cmake.defs` above, `cargo.features` or `go.tags`, and every build system has
+are things like `cmake.defs` above, `cargo.features` or `go.tags`, and most build systems have
 `<name>.tool` to swap the program itself (`cargo.tool = buildPkgs.rust-bootstrap`).
-`repkgs options cmake` lists them. Their names and types are checked at evaluation time, so a typo is an error instead of an
-attribute nobody reads.
+`repkgs options cmake` lists them. `treefmt`, CI and the build check their names and types.
+Evaluation only checks `tool` and `deps`.
 
 A definition for some platforms only is `cmake.defs.POLLER = when (platform.os == "windows") "epoll"`:
 elsewhere it is null, and null is not passed (`meson.defs` too). Lists have `++ on cond [ … ]`.
@@ -119,11 +117,15 @@ LuaRocks) they are kept in `locks/*.toml`.
 
 If a package needs something between or instead of those, `phases` edits the build system's
 list: `before.<phase>`, `after.<phase>`, `replace.<phase>` take a phase or a list, `remove` a
-list. A phase is one of a build system's or a piece of nu with a name. Inside the nu, `$c` holds
-the paths and facts of the build (`$c.out`, `$c.src`, `$c.build`, `$c.njobs`, `$c.platform`):
+list. A phase is one of a build system's or a piece of [Luau](https://luau.org) with a name. In it, `b`
+holds the paths and facts of the build (`b.out`, `b.src`, `b.build`, `b.njobs`, `b.platform`) and runs
+programs: in `b.run { "make -j? O=?", b.njobs, b.build, cwd = b.src }` each `?` is one value. Long calls can
+list their arguments instead: `b.run { "make", flags, when(cond, "-j", n) }`, where `when` gives its arguments
+or nothing. `b.output` returns what the program prints. builder/types.luau lists all of it, `core`, `lists` and `strings` are the modules of builder/ with
+these names. `treefmt` and CI type check the phases of all platforms:
 
 ```nix
-phases.after."autotools.install" = { name = "sh-alias"; run = ''^ln -s bash $"($c.out)/bin/sh"''; };
+phases.after."autotools.install" = { name = "sh-alias"; run = ''(b.out / "bin/sh"):link("bash")''; };
 phases.replace."autotools.configure" = "perl.configure";
 phases.remove = [ "cargo.test" ];
 ```
@@ -132,7 +134,8 @@ phases.remove = [ "cargo.test" ];
 to the first one's list.
 
 Phases too long to keep inline can live in their own file: a phase `"rust.configure"` whose
-prefix is no build system is `rust.nu` next to package.nix. pkgs/ru/rust does this.
+prefix is no build system is `rust.luau` next to package.nix, which returns a table with the function `configure`. It says
+`require("@builder/core")` for a module of builder/. pkgs/ru/rust does this.
 
 Every build ends the same way. ELF outputs are made relocatable. `bin/<name> --version` runs in
 an empty environment and has to print the pinned version. A `dlopen` that finds nothing during
@@ -164,7 +167,8 @@ package {
 
 A feature has the type of its default. `values` lists what a string, or each element of a list,
 may be. To choose:
-`import ./. { features.tls = "gnutls"; }` sets it for every package that declares `tls`,
+`import ./. { features.tls = "gnutls"; }` sets it for every package that declares `tls` (a name that
+no package declares is ignored),
 `overrides.curl.features.http3 = true` for curl alone. `repkgs info curl` lists a package's
 features and their current values.
 
@@ -212,8 +216,8 @@ in that order:
 - **Notes**: optional.
 
 nixbot checks the title and the description with the effect `pr-format` ([nix/effects.nix](nix/effects.nix),
-[tools/pr-format.nu](tools/pr-format.nu)) when the build of a pull request is green. To try a text
-before that: `nu tools/pr-format.nu '<title>' <file with the description>`.
+[tools/pr-format.luau](tools/pr-format.luau)) when the build of a pull request is green. To try a text
+before that: `luau-host tools/pr-format.luau '<title>' <file with the description>`.
 
 The rebuild count is the number of derivations that differ from `main`:
 
@@ -231,27 +235,30 @@ everything again.
 
 ```
 pkgs/xx/<name>/   the packages, xx being the first two letters. Some hold more than
-                  package.nix: bootstrap.nu (a toolchain recipe), src/ (in-tree programs), patches
+                  package.nix: bootstrap.luau (a toolchain recipe), src/ (in-tree programs), patches
 bootstrap/        seed → stage0 (musl cc) → stage1 (llvm) → stage2 (cc, one per platform)
 nix/              evaluation. package.nix turns a spec into a derivation, build-systems.nix
                   defines each `uses` entry, fetch.nix the lock-file fetchers
-builder/          build time. prepare, finish, and one nu module per build system
+builder/          build time. prepare, finish, and one Luau module per build system
 locks/            hashes that lock files lack (go.sum, hackage, luarocks)
 tests/builder/    tiny packages per language that check what builder/ does to them (`repkgs test`)
-docs/             design.md (why), uptrack.md, plan.md
+docs/             design.md (why), the updater, measurements, plans
 tools/repkgs/     the cli (its README.md is for changing it)
 ```
 
-Four in-tree programs hold this together. **jig** (pkgs/ji/jig, C++) is what `cc` and `rustc`
+These in-tree programs hold this together. **luau-host** (pkgs/lu/luau-host, C++ and Luau) runs
+every build and tool. **jig** (pkgs/ji/jig, C++) is what `cc` and `rustc`
 resolve to inside a build: compiler driver, cache client and ELF fixup in one binary. **jigd**
 (pkgs/ji/jigd, Go) is the per-machine daemon behind the socket, holding the cache and the build
 slots. **launch** and **crt-interp** are the few hundred bytes that let scripts and ELF binaries
-run from any path. **uptrack** (nu) does the updates.
+run from any path. **dlaudit** reports each `dlopen` that finds nothing during the version check.
+**uptrack** (Luau) does the updates.
 
 ## How the bootstrap goes
 
 ```
-seed        static nu, clang, lld, bsdtar, toybox, make …
+seed        static clang, lld, bsdtar, toybox, dash, make …
+→ static    musl + libc++ by a sh script, then luau-host, which runs all that follows, and curl
 → stage0    musl + libc++ + jig: a C/C++ compiler for the build machine
 → stage1    glibc + libc++, cmake, then clang + lld for all targets: the set's compiler
 → stage2    compiler-rt + libc + libc++: cc-<platform>, one per target, built by that clang
@@ -259,7 +266,8 @@ seed        static nu, clang, lld, bsdtar, toybox, make …
 → rust, go, zig, ghc, jdk: the upstream binary as <lang>-bootstrap, then built from source
 ```
 
-The seed itself is reproducible from `pkgs/se/seed/build.nix`.
+`pkgs/se/seed/build.nix` is the recipe of the seed. The pinned seed can be older than the recipe, until
+`repkgs seed` uploads a new one.
 
 ## License
 

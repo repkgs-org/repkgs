@@ -1,6 +1,6 @@
-# Upstream's rustc + cargo + rust-std binaries under an ld.so launcher: the stage0 that builds
-# `rust`, nothing else depends on it. `prebuilt = "ldso"` rather than the implant because
-# formatelf, which does the implanting, needs cargo to exist first.
+# Upstream's rustc, cargo and rust-std binaries, run by ld.so behind a launcher. They build `rust`, and also
+# formatelf and git, which are needed before it. `prebuilt = "ldso"` because the implant is done by formatelf,
+# which needs cargo to exist first
 {
   package,
   pkgs,
@@ -23,17 +23,18 @@ package {
     {
       name = "install";
       run = ''
-        for d in (["."] ++ ($env.components | split row " ")) {
-          x sh $"($d)/install.sh" $"--prefix=($c.out)" --disable-ldconfig
-        }
-        rm -rf $"($c.out)/lib/rustlib/($c.platform.rustTriple)/bin" $"($c.out)/etc"
-        # install.sh's bookkeeping names the prefix
-        rm -f $"($c.out)/lib/rustlib/install.log" ...(files $"($c.out)/lib/rustlib/manifest-*")
-        # rustc >= 1.90 links x86_64-linux-gnu through its "self-contained" gcc-ld/ld.lld, build
-        # scripts included: make that cc's lld
-        let gcc_ld = $"($c.out)/lib/rustlib/($c.platform.rustTriple)/bin/gcc-ld"
-        mkdir $gcc_ld
-        ^ln -s (tool ld | path expand) $"($gcc_ld)/ld.lld"
+        for _, dir in lists.concat({ "." }, strings.words(b.env.components)) do
+          b.run { "sh ?/install.sh --prefix=? --disable-ldconfig", dir, b.out }
+        end
+        local rustlib = b.out / "lib/rustlib"
+        local bin = rustlib / b.platform.rustTriple / "bin"
+        -- install.sh's bookkeeping names the prefix
+        for _, p in lists.concat({ bin, b.out / "etc", rustlib / "install.log" }, rustlib:glob("manifest-*")) do
+          p:remove()
+        end
+        -- rustc >= 1.90 links x86_64-linux-gnu through its "self-contained" gcc-ld/ld.lld, build
+        -- scripts included: make that cc's lld
+        (bin / "gcc-ld/ld.lld"):link(b.tool("ld"):real())
       '';
     }
   ];

@@ -6,5 +6,12 @@ key = "default"
 url = "https://musl.libc.org/releases/musl-{version}.tar.gz"
 hash = "sha256-vcI36q0+leXQBuGms1Uf0IF6U4KLGmW3Yz2t7cpNw5k="
 
+# the same, packed: for bootstrap/static.sh, which runs before anything that unpacks sources
+[[source]]
+key = "archive"
+url = "https://musl.libc.org/releases/musl-{version}.tar.gz"
+hash = "sha256-1YX9O2E8ZhUfwySejtRPdwIMtebB5jWmFtP5+CRgUSo="
+unpack = false
+
 [pin]
 version = "1.2.6"

@@ -1,1 +1,1 @@
-const char *greet(void);
+const char* greet(void);

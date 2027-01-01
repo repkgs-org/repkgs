@@ -1,0 +1,14 @@
+# the fetcher of nix/sources.nix, read before there is one: packed
+[upstream]
+purl = "pkg:github/curl/curl"
+
+[[source]]
+key = "archive"
+url = "https://curl.se/download/curl-{version}.tar.xz"
+hash = "sha256-9+866KIuUh8omAP+k1Q+tkwym1iqc6niJN/ZFaKl9Pc="
+unpack = false
+
+[pin]
+version = "8.22.0"
+tag = "curl-8_22_0"
+date = "2026-09-02"

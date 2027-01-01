@@ -1,9 +1,9 @@
-// Populates $BUN_INSTALL_CACHE_DIR from a fetch.bunDeps output so `bun install --offline` finds
-// every package:  <cache>/<name>@<version>@@@1  ->  <deps>/p/<name>@<version>
-// Versions with a pre-release or build part are not spelled literally: bun replaces those parts
-// by their Wyhash11 (src/install/PackageManager/PackageManagerDirectories.zig), e.g.
-// typescript@5.7.0-beta -> typescript@5.7.0-50d49428a66e9f35@@@1. That hash is why this runs
-// under bun/TS rather than in nu; the algorithm is zig 0.11's std.hash.Wyhash, ported below.
+// Fills $BUN_INSTALL_CACHE_DIR from a fetch.bunDeps output, so that `bun install --offline` finds every
+// package. Each <cache>/<name>@<version>@@@1 links to <deps>/p/<name>@<version>
+// bun replaces the pre-release and build parts of a version by their Wyhash11
+// (src/install/PackageManager/PackageManagerDirectories.zig), for example typescript@5.7.0-beta becomes
+// typescript@5.7.0-50d49428a66e9f35@@@1. The hash is std.hash.Wyhash of zig 0.11, ported below. Computing it
+// here is why this is TypeScript and not Luau
 //
 // usage: bun bun-cache.ts <deps dir> <cache dir>     |     bun bun-cache.ts --print <name@version>
 import { mkdirSync, symlinkSync } from "node:fs";
@@ -17,13 +17,13 @@ const le = (b: Uint8Array, at: number, n: number): bigint => {
   for (let i = n - 1; i >= 0; i--) v = (v << 8n) | BigInt(b[at + i]);
   return v;
 };
-// zig's read_8bytes_swapped: two LE u32 halves, high half first
+// read_8bytes_swapped in zig: two little endian u32 halves, high half first
 const le8swapped = (b: Uint8Array, at: number): bigint => (le(b, at, 4) << 32n) | le(b, at + 4, 4);
 const mum = (a: bigint, b: bigint): bigint => { const r = (a & U64) * (b & U64); return ((r >> 64n) ^ r) & U64; };
 const mix0 = (a: bigint, b: bigint, seed: bigint): bigint => mum(a ^ seed ^ PRIMES[0], b ^ seed ^ PRIMES[1]);
 const mix1 = (a: bigint, b: bigint, seed: bigint): bigint => mum(a ^ seed ^ PRIMES[2], b ^ seed ^ PRIMES[3]);
 
-// 1..7 trailing bytes packed the way WyhashStateless.final does (4-, 2-, 1-byte reads, big end first)
+// Packs 1 to 7 trailing bytes like WyhashStateless.final: reads of 4, 2 and 1 bytes, the first in the high bits
 function packTail(b: Uint8Array, at: number, n: number): bigint {
   let v = 0n, off = at;
   for (const width of [4, 2, 1]) {
@@ -38,8 +38,8 @@ function wyhash11(text: string): bigint {
   for (; at + 32 <= b.length; at += 32) {
     seed = mix0(le(b, at, 8), le(b, at + 8, 8), seed) ^ mix1(le(b, at + 16, 8), le(b, at + 24, 8), seed);
   }
-  // remaining 0..31 bytes: up to three groups of 8 (read swapped) and a packed tail, folded as
-  // mix0(first 16) ^ mix1(next 16); an absent second operand is PRIMES[4]
+  // The remaining 0 to 31 bytes are up to three groups of 8 (read swapped) and a packed tail, folded as
+  // mix0(first 16) ^ mix1(next 16). A missing second operand is PRIMES[4]
   const rest = b.length - at;
   const word = (i: number): bigint => {           // i-th 8-byte operand of the remainder
     const start = at + 8 * i, have = rest - 8 * i;
@@ -53,7 +53,7 @@ function wyhash11(text: string): bigint {
 
 const hex16 = (v: bigint): string => v.toString(16).padStart(16, "0");
 
-// "name@1.2.3-pre+build" -> the directory name bun looks for
+// The directory name bun looks for, given "name@1.2.3-pre+build"
 export function cacheDirName(id: string): string {
   const at = id.lastIndexOf("@");
   if (at <= 0) return `${id}@@@1`;

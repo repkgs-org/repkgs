@@ -1,5 +1,4 @@
-# bin/hello behind a launcher (a dependency's bin/ goes on its PATH), and libexec/exec-as, which
-# execs a file with any argv[0], for the launch-argv0 test
+# bin/hello behind a launcher, and libexec/exec-as, which runs a file with any argv[0]
 { package, pkgs }:
 package {
   name = "test-launch-argv0";
@@ -10,9 +9,9 @@ package {
     {
       name = "build";
       run = ''
-        mkdir $"($c.out)/bin" $"($c.out)/libexec"
-        x cc hello.c -o $"($c.out)/bin/hello"
-        x cc exec-as.c -o $"($c.out)/libexec/exec-as"
+        local bin, libexec = (b.out / "bin"):mkdir(), (b.out / "libexec"):mkdir()
+        b.run { "cc hello.c -o ?/hello", bin }
+        b.run { "cc exec-as.c -o ?/exec-as", libexec }
       '';
     }
   ];

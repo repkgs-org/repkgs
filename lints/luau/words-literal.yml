@@ -1,0 +1,23 @@
+# A value with a space would become two arguments, and an empty one none
+id: words-literal
+language: luau
+severity: error
+message: "This text is split at spaces, so it must be a literal. Write ? for values in b.run, b.output, b.try and b.exec. Beside w they are arguments of their own"
+utils:
+  # `make {target}`, but not `{dir}/make`
+  built:
+    regex: '^(`([^`{]|\{[^}]*\})*\s|"[^"]*\s[^"]*"\s*\.\.)'
+rule:
+  kind: call_stmt
+  any:
+    - has: { field: invoked, regex: '^w$' }
+      not: { has: { kind: arglist, has: { kind: string } } }
+    - all:
+        - has: { field: invoked, regex: '^[bh]\.(run|output|try|exec)$' }
+        - has:
+            kind: arglist
+            has:
+              any:
+                - matches: built
+                - kind: table
+                  has: { nthChild: 1, matches: built }

@@ -32,7 +32,7 @@ tool writes `hash` and `[pin]`. Nix reads it with `fromTOML`.
 ```toml
 [upstream]
 purl = "pkg:github/sharkdp/fd"     # identity; picks datasource and default versioning
-# versioning = "semver"|"pep440"|"calver"|"loose"   allow = ">=10,<11"
+# allow = ">=10,<11"
 # prerelease = false   every = "30d" (minimum release age)   group = "llvm"
 # cpe = "cpe:2.3:a:haxx:curl"      only for NVD lookups where OSV has no coverage (C projects)
 # frozen = "last release 2009"     instead of purl: dead upstream, never polled
@@ -44,15 +44,16 @@ url = "https://github.com/sharkdp/fd/archive/refs/tags/v{version}.tar.gz"  # the
 hash = "sha256-…"                  # tool; NAR hash of the unpacked tree (--strip-components 1), fetch+unpack is one FOD
 # unpack = false                   # keep the file as is (single files); hash is then the flat sha256
 # frozen = "distro build"          # this url does not follow [pin]: no {placeholder} needed, rehash keeps its hash
+# lock_dirs = [".", "tools/x"]     # where the lock files behind `sys` are, if not only at the top
 
 [pin]                              # tool
 version = "10.5.0"
 date = "2025-05-18"                # release date: libyear, `every`
-sys = ["jemalloc"]                 # our libraries the lock files in the source can link (builder/sys-libs.nu). nix/package.nix adds those the set has as dependencies
-# file = "25.0.4.1_1"              # anything else a resolve hook returned. Every key here is a {key} in urls
+sys = ["jemalloc"]                 # our libraries the lock files in the source can link (builder/sys_libs.luau). nix/package.nix adds those the set has as dependencies
+# file = "25.0.4.1_1"              # anything else a resolve hook returned. Every key here is a {key} in urls. uptrack does not update the package when no hook returns it
 
 [watch]                            # optional; default is the purl's datasource
-# url = "…/LATEST"  regex = "([0-9.]+)"   |  feed = "…/releases.atom"  |  purl = "pkg:npm/x"
+# url = "…/LATEST"  pattern = "v([0-9.]+)/"   |  purl = "pkg:npm/x". A pattern is one of Luau: %d, and %. for a dot
 
 [locks]                            # dependency hashes to record in the repo-wide locks/<eco>.toml
 # go = "."                         # dir in the source holding go.sum (`uptrack lock`, and on apply)
@@ -61,13 +62,10 @@ sys = ["jemalloc"]                 # our libraries the lock files in the source 
 `package.nix` keeps behaviour only:
 
 ```nix
-{ package, fetch, sources, ... }:
+{ package }:
 package {
   name = "fd";
-  inherit (sources) version;
-  source = fetch.pinned sources "default";
   uses = [ "cargo" ];
-  cargo.deps = fetch.cargoVendor { inherit source; };
 }
 ```
 
@@ -82,17 +80,15 @@ discover → resolve → decide → apply → verify
 
 **discover** globs `sources.toml`, validates (unknown keys are errors that list the known ones).
 
-**resolve** is the only stage that talks to upstreams, and it only evaluates watches. Purls are
-grouped by host: GitHub gets one GraphQL query per 100 repositories, registries their JSON
-endpoints, `[watch] url` a conditional GET. The cache under `$XDG_CACHE_HOME/uptrack` keeps
-etag, last-modified, body hash and last seen version per URL, so a 304 or an unchanged body means
-"no change" without parsing. Per-host token buckets and `every`-aware polling keep it inside rate
-limits. Output per package: current, candidate, changed. `uptrack check --all` on an unchanged
-world is a few hundred 304s.
+**resolve** is the only stage that asks upstreams for versions (**apply** downloads the sources). The
+requests of all packages run in parallel: GitHub's REST API per repository, the JSON endpoints of the
+registries, and the page of `[watch] url`. The cache under `$XDG_CACHE_HOME/uptrack` keeps etag,
+last-modified and body per URL, so on an unchanged world `uptrack check` is a few hundred 304s.
 
-**decide** is pure: metadata + candidates + flags → a plan entry `{name, from, to, date, reason,
-sources, locks:[{file, resolver, why}], pins, advisories, provenance}` or `{name, skip}`. The plan
-JSON is the interface for CI, reviewers and LLMs. `apply` consumes it unchanged or edited.
+**decide** is pure: metadata + candidates + flags → a plan entry `{name, file, from, to, note,
+line, candidate, pin, sources}`, without `to` when there is nothing to do. The plan JSON
+(`uptrack check --json`) is the interface for CI, reviewers and LLMs. `apply --plan` consumes it
+unchanged or edited.
 `to` is the newest version of all. When it leaves the release line of the pin, `line` and the note
 name the newest releases on that line (postgresql 18.6: `to` 19.0, `line` 18.7), because a security
 release can be there. To take one, limit `allow` for that `apply`.
@@ -109,59 +105,36 @@ all, so the table holds version and sha256 per package, solved by cabal resp. lu
 locks carry file hashes already and need nothing. `uptrack lock [pkg…]` runs the stage alone.
 Entries already matching `[pin]` are no-ops, so runs resume.
 
-**verify** builds through a tree adapter (`nix-build -A {name}` here) and appends evidence to the
-plan entry: the `version:` line our build prints, closure size delta, test result.
+**verify** runs `nix-build -A {name}` and prints whether it worked, how long it took and the size of
+the closure.
 
 ## Custom stages
 
-Without an `update.nu` a package needs nothing beyond `sources.toml`: versions come from the
+Without an `update.luau` a package needs nothing beyond `sources.toml`: versions come from the
 purl's datasource (github, gitlab, pypi, cargo, npm, hackage, gnu, `generic` with `?url=`, and
 two vendor feeds: `visualstudio` for the VS release manifest, `applesdk` for the macOS software
-update catalog), every `[[source]].url` gets `{version}` and the other `[pin]` keys substituted and prefetched, missing
-lock files are detected and generated, verify builds it. That is the path for most packages.
-`pkgs/xx/<name>/update.nu` exists only to replace a stage. It is a nu module exporting any of:
+update catalog), every `[[source]].url` gets `{version}` and the other `[pin]` keys substituted and
+prefetched, verify builds it. That is the path for most packages.
+`pkgs/xx/<name>/update.luau` exists only to replace a stage. It returns a table with any of:
 
-```nu
-export def resolve [pkg: record]: nothing -> table                 # → [{version tag? date? prerelease url? sha256? …}], extra keys land in [pin]
-export def files   [entry: record]: nothing -> record              # → {relative path: content}, written after the pin
-export def verify  [entry: record]: nothing -> record              # → {verified log? ...} instead of nix-build
+```lua
+resolve = function(b, package) … end  -- → {{version, tag?, date?, prerelease?, url?, sha256?, …}…}, extra keys land in [pin]
+files   = function(b, entry) … end    -- → {["relative path"] = content}, written after the pin
+verify  = function(b, package) … end  -- → {verified, took, log?, …} instead of nix-build
 ```
 
-uptrack runs the hook in a fresh `nu` with `uptrack/src` on the module path (`use datasource.nu`,
-`use http.nu`, `use version.nu` work), passes records as arguments and reads JSON from stdout;
-stderr is shown. Hooks never write files themselves and only run after the watch fired, so the
-skim stays cheap. Anything else exported is an error. `uptrack list` shows which stages a
-package overrides. Examples: `pkgs/ll/llvm/update.nu` exports `files` to regenerate the per-cpu
-compiler-rt source lists from the new tarball, `pkgs/ru/rust-bootstrap/update.nu` exports
-`resolve` so the bootstrap compiler is the one rust's `src/stage0` names, not the newest.
-
-## Reports
-
-- `dashboard`: pending, held by `allow`, too young for `every`, failing verify, advisories.
-  `sync-github` upserts it as one pinned issue plus a PR per entry or group, idempotent by branch
-  name.
-- `report --libyear | --stale 90d` from `[pin].date`.
-- `report --advisories`: OSV batch query by purl@version for current and candidate. purl and CPE
-  do not map onto each other, so C projects without registry coverage add an optional `cpe`
-  (vendor:product) for NVD's match API. The report flags packages where neither source knows the
-  identity.
-- `report --repology`: where other distros are ahead although our datasource says current. The
-  fix is usually the purl.
+The modules of uptrack are there with `require("../../up/uptrack/src/datasource")`, `b` is the host of the
+builder (builder/types.luau). `resolve` only asks through `http.get` and computes: it runs together with those of
+all packages and again from its start when an answer has come. Hooks never write files themselves. Anything else in
+the table is an error. `uptrack list` shows which stages a package overrides. Examples: `pkgs/ll/llvm/update.luau`
+has `files` to regenerate the per-cpu compiler-rt source lists from the new tarball,
+`pkgs/ru/rust-bootstrap/update.luau` has `resolve` so the bootstrap compiler is the one rust's `src/stage0` names,
+not the newest.
 
 ## CLI
 
-```
-uptrack list [names]                     parse and validate every sources.toml
-uptrack check [names] [--json]           poll upstreams, print pending updates and problems (exit 10 if pending)
-uptrack apply [names] [--plan f]         write hash + [pin] (+ hook files, locks) for pending updates
-              [--commit]                 one commit per update, `name: 1.2 -> 1.3` (jj, else git)
-uptrack verify [names]                   nix-build at the current pin
-uptrack describe [names] [--base rev]    pull request title and text for the updates since rev
-uptrack rehash [names]                   re-prefetch at the current pin, after editing a url
-uptrack lock [names] [--prune]           fill locks/<eco>.toml for packages with [locks]
-uptrack init <dir> <purl> <url-template> new sources.toml, pinned to upstream's newest
-```
+`uptrack --help` lists the commands with their options, `uptrack <command> --help` describes one.
 
-About 700 lines of nu in `pkgs/up/uptrack/src/`: purl, version comparison, datasources
-(github, gitlab, pypi, crates, npm, hackage, gnu, generic listing), cached http, the pipeline,
-locks (go, hackage, luarocks), CLI. Not built: advisory/libyear reports, grouped updates.
+uptrack is Luau in `pkgs/up/uptrack/src/` and runs in luau-host, with curl, bsdtar and nix from PATH. An edit of
+sources.toml changes the lines of `hash` and `[pin]`, the others stay with their comments. Not built:
+reports and grouped updates ([plan.md](plan.md)).

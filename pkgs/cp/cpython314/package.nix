@@ -92,7 +92,7 @@ let
     ];
     buildDependencies = on platform.cross [ buildPkgs.cpython ];
     bin = [ (if msvc then "python" else "python3") ];
-    # bin/ is where finish.nu looks; the Windows layout has python.exe at the root
+    # bin/ is where finish.luau looks; the Windows layout has python.exe at the root
     links = lib.on msvc { "bin/python" = "python"; };
   };
 in

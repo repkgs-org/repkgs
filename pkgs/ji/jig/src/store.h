@@ -6,7 +6,7 @@
 // JIG_STORE_IDENTITY=content: store hashes are masked ("/nix/store/*-name/...") in keys and
 //   manifests, and store files are hashed like any other. A rebuilt-but-identical toolchain or
 //   dependency then still hits. JIG_STORE_ROOTS is the space-separated list of every store dir
-//   the build reads (builder/env.nu store-roots): a masked name maps back to a file through it,
+//   the build reads (builder/env.luau store_roots): a masked name maps back to a file through it,
 //   and through nothing else.
 #pragma once
 

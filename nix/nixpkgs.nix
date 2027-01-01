@@ -1,5 +1,4 @@
-# the nixpkgs the flake locks, for the non-flake entry points (shell.nix, nix/checks.nix,
-# pkgs/se/seed/build.nix): their tools and the seed's nu must match what the tree is written for
+# The nixpkgs that flake.lock pins, for the entry points without flakes, so both use the same tools
 let
   locked = (builtins.fromJSON (builtins.readFile ../flake.lock)).nodes.nixpkgs.locked;
 in

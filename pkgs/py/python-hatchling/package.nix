@@ -1,4 +1,4 @@
-# builds itself: python.nu puts the source's src/ on PYTHONPATH so `hatchling.build` is importable
+# builds itself: python.luau puts the source's src/ on PYTHONPATH so `hatchling.build` is importable
 {
   package,
   pkgs,

@@ -1,5 +1,5 @@
 # PUC Lua, the interpreter luarocks packages run on. 5.4 while most rocks still cap `lua < 5.5`.
-# The Makefile knows linux, macosx and mingw. msvc is lua.nu (what etc/luavs.bat did)
+# The Makefile knows linux, macosx and mingw. msvc is lua.luau (what etc/luavs.bat did)
 {
   package,
   platform,

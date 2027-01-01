@@ -1,5 +1,5 @@
 # Build of jig and its unit tests outside the bootstrap: the package (package.nix), and a fast
-# edit-compile-test loop (`nix-shell` here, then `make test`). The bootstrap uses bootstrap.nu.
+# edit-compile-test loop (`nix-shell` here, then `make test`). The bootstrap uses bootstrap.luau.
 CXX      ?= clang++
 OPT      ?= -O0
 CXXFLAGS ?= -std=c++26 $(OPT) -g -Wall -Wextra -Werror -Wno-unused-command-line-argument \

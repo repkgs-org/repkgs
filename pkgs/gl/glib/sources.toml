@@ -11,4 +11,4 @@ version = "2.90.3"
 
 [watch]
 url = "https://download.gnome.org/sources/glib/cache.json"
-regex = 'glib-([0-9]+\.[0-9]*[02468]\.[0-9]+)\.tar'
+pattern = 'glib%-([0-9]+%.[0-9]*[02468]%.[0-9]+)%.tar'

@@ -52,7 +52,7 @@ package {
   phases.after."autotools.install" = [
     {
       name = "no-preloader";
-      run = "rm $\"($c.out)/lib/wine/x86_64-unix/wine-preloader\"";
+      run = ''(b.out / "lib/wine/x86_64-unix/wine-preloader"):remove()'';
     }
   ];
   tests.version = "wine --version";

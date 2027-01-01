@@ -12,9 +12,8 @@ package {
     {
       name = "backend";
       run = ''
-        let sp = $"($c.out)/lib/python3/site-packages"
-        mkdir $sp
-        cp -r $"($c.src)/maturin" $sp
+        local site_packages = (b.out / "lib/python3/site-packages"):mkdir();
+        (b.src / "maturin"):copy(site_packages / "maturin")
       '';
     }
   ];

@@ -7,6 +7,13 @@ key = "default"
 url = "https://github.com/llvm/llvm-project/releases/download/{tag}/llvm-project-{version}.src.tar.xz"
 hash = "sha256-47AghTA4ztcJ5bqfiU6bB38KW9Ue8g9vAmFbnwaFONw="
 
+# the same, packed: for bootstrap/static.sh, which runs before anything that unpacks sources
+[[source]]
+key = "archive"
+url = "https://github.com/llvm/llvm-project/releases/download/{tag}/llvm-project-{version}.src.tar.xz"
+hash = "sha256-PCnj4/MbAd+Rb6u781kLsZAeboj5baoYkflyKjORZDM="
+unpack = false
+
 [pin]
 version = "23.1.8"
 date = "2026-12-15"

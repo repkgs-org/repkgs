@@ -1,2 +1,2 @@
-# unversioned name -> default line (docs/design.md "Language versions")
+# Unversioned names and the package that is their default version
 cpython = "cpython314"

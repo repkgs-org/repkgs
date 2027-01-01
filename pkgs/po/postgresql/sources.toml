@@ -1,5 +1,9 @@
 [upstream]
-purl = "pkg:generic/postgresql?url=https://ftp.postgresql.org/pub/source/&regex=v([0-9.]+)/"
+purl = "pkg:generic/postgresql"
+
+[watch]
+url = "https://ftp.postgresql.org/pub/source/"
+pattern = 'v([0-9.]+)/'
 
 [[source]]
 key = "default"

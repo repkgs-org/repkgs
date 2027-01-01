@@ -1,5 +1,9 @@
 [upstream]
-purl = "pkg:generic/elfutils?url=https://sourceware.org/elfutils/ftp/&regex=>([0-9]+[.][0-9]+)/<"
+purl = "pkg:generic/elfutils"
+
+[watch]
+url = "https://sourceware.org/elfutils/ftp/"
+pattern = '>([0-9]+[.][0-9]+)/<'
 
 [[source]]
 key = "default"

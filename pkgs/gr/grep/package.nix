@@ -15,7 +15,11 @@ package {
     {
       # deprecated sh wrappers whose #! would be the build shell
       name = "drop-egrep";
-      run = "cd $c.out; rm bin/egrep bin/fgrep";
+      run = ''
+        for _, name in { "egrep", "fgrep" } do
+          (b.out / "bin" / name):remove()
+        end
+      '';
     }
   ];
 }

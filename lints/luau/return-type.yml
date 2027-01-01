@@ -1,0 +1,16 @@
+# Readers should not have to infer the type from the body. Callbacks are left to the type checker
+id: return-type
+language: luau
+severity: error
+message: "a function that returns a value says its type: function f(x: number): string"
+utils:
+  function:
+    any: [{ kind: fn_stmt }, { kind: local_fn_stmt }, { kind: anon_fn }]
+rule:
+  any: [{ kind: fn_stmt }, { kind: local_fn_stmt }]
+  not:
+    has: { field: return_type, regex: "." }
+  has:
+    kind: ret_stmt
+    has: { kind: explist }
+    stopBy: { matches: function }

@@ -1,5 +1,5 @@
 // Driver mode configuration and link policy: what turns `cc <user args>` into the real clang
-// command line. etc/jig.json next to the binary (pkgs/ll/llvm/cc.nu writes it), a JSON object:
+// command line. etc/jig.json next to the binary (pkgs/ll/llvm/cc.luau writes it), a JSON object:
 //   cc          /path/to/real/clang: compiler to exec
 //   fc, fflags  the Fortran compiler and its flags, used when invoked as gfortran/flang/fortran
 //   binfmt      elf | macho | coff
@@ -63,11 +63,11 @@ auto ParseDriverConf(std::string_view text, std::string_view root = "") -> Drive
 // "libfoo.so" or "libfoo.so.1.2"
 auto IsSharedLibName(std::string_view basename) -> bool;
 
-// User argv -> real compiler argv: conf flags first, build-system rpaths filtered (store and
-// build-tree entries pass, host dirs dropped), RUNPATH/interp policy appended when linking.
 // `cc -print-search-dirs` output with the package's dependency -L dirs on the libraries: line
 auto WithPackageLibDirs(std::string_view search_dirs, std::span<const std::string> ldflags) -> std::string;
 
+// Turns the user's argv into the real compiler's: conf flags first, build-system rpaths filtered (store and
+// build-tree entries pass, host dirs are dropped), RUNPATH/interp policy appended when linking
 auto BuildDriverArgs(const DriverConf& conf, Language lang, std::span<const std::string> raw_args)
     -> std::vector<std::string>;
 

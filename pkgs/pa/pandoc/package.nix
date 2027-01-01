@@ -16,11 +16,20 @@ package {
   phases.after."cabal.install" = {
     name = "test";
     run = ''
-      let html = (with-env {pandoc_datadir: /nonexistent} { "# a" | ^$"($c.out)/bin/pandoc" -t html | collect })
-      if $html !~ '<h1 id="a">a</h1>' { error make {msg: $"pandoc: wrong html: ($html)"} }
-      "function Str(s) return pandoc.Str(s.text:upper()) end" | save upper.lua
-      let lua = (with-env {pandoc_datadir: /nonexistent} { "abc" | ^$"($c.out)/bin/pandoc" -L upper.lua -t html | collect })
-      if $lua !~ '<p>ABC</p>' { error make {msg: $"pandoc: the Lua filter did not run: ($lua)"} }
+      local html = b.output {
+        { `{b.out}/bin/pandoc`, "-t", "html" },
+        env = { pandoc_datadir = "/nonexistent" },
+        input = "# a",
+      }
+      assert(strings.has(html, '<h1 id="a">a</h1>'), `pandoc: wrong html: {html}`)
+      local filter = b.cwd / "upper.lua"
+      filter:write "function Str(s) return pandoc.Str(s.text:upper()) end"
+      local lua = b.output {
+        { `{b.out}/bin/pandoc`, "-L", filter, "-t", "html" },
+        env = { pandoc_datadir = "/nonexistent" },
+        input = "abc",
+      }
+      assert(strings.has(lua, "<p>ABC</p>"), `pandoc: the Lua filter did not run: {lua}`)
     '';
   };
 }

@@ -1,15 +1,13 @@
-# CPU facts, the only place they live. `glibc.<cpu>` / `musl.<cpu>` / `forSystem` add the libc-
-# dependent fields (clangTarget/gnuTriple/rustTriple, dynamic linker name) and `binfmt` (elf | macho | coff), which is what
-# decides linker flavour, PIC, crt objects, interp/RUNPATH and whether launchers apply.
-# `march` ends up in every cc invocation via jig.json, on linux with `cf`, the cpu's control-flow
-# hardening. `hardening` is the cpu's verdict on builder/hardening.nu names it cannot take.
-# `names`: what other ecosystems call the cpu (kernel ARCH=, GOARCH, rust triple prefix, meson
-# cpu_family, qemu-user binary, gyp/V8 dest-cpu, apple's clang arch) where it differs from ours,
-# and `osNames` the same for the os (cmake CMAKE_SYSTEM_NAME, meson system and kernel, GOOS,
-# gyp/node --dest-os).
+# The facts about cpus, operating systems and libcs. nix/config.site and the bootstrap recipes have a few more
+#
+#   binfmt     elf, macho or coff. Decides the linker flavor, PIC, crt objects, interpreter and launchers
+#   march      flags for every cc call, via jig.json, on linux with `cf`, the cpu's control-flow protection
+#   hardening  names from builder/hardening.luau that the cpu does not support
+#   names      what other projects call the cpu, where that differs from our name
+#   osNames    the same for the operating system
 let
-  # file name pieces per binary format (and import library convention). Versioned shared
-  # library names order differently per format: `shlib` / `linklib` in builder/core.nu
+  # The parts of file names that depend on the binary format. `shlib` and `linklib` in builder/names.luau add
+  # the version, whose place differs too
   extFor = binfmt: libc: {
     exe = if binfmt == "coff" then ".exe" else "";
     shared =
@@ -20,7 +18,7 @@ let
       }
       .${binfmt};
     static = if libc == "msvc" then ".lib" else ".a";
-    # what -l<name> finds for a shared library where that is not the library itself
+    # The file that -l<name> finds, on platforms where that is not the shared library itself
     import =
       {
         msvc = ".lib";
@@ -83,18 +81,18 @@ let
         kernel = "riscv";
         rust = "riscv64gc";
       };
-      # -mno-relax: lld 21 leaves R_RISCV_IRELATIVE addends unadjusted after relaxation, so ld.so
-      # jumps into the middle of memcpy instead of the ifunc resolver (every dynamic program SIGSEGVs)
+      # -mno-relax: lld 21 does not adjust R_RISCV_IRELATIVE addends after relaxation. ld.so then jumps into the
+      # middle of memcpy instead of its ifunc resolver, and every dynamic program segfaults
       march = [
         "-march=rv64gc"
         "-mabi=lp64d"
         "-mno-relax"
       ];
-      # clang 23.1 SIGSEGVs in prologue/epilogue insertion on frames over 4 KiB with it
+      # clang 23.1 segfaults with it when a stack frame is larger than 4 KiB
       hardening.zerocallusedregs = false;
       interp.glibc = "ld-linux-riscv64-lp64d.so.1";
     };
-    # Loongson 3A5000+ (LA464): the LA64 v1.0 baseline every shipped core has
+    # The LA64 v1.0 baseline (LA464), which all Loongson 3A5000 and later have
     loongarch64 = {
       names = {
         kernel = "loongarch";
@@ -105,11 +103,11 @@ let
         "-march=loongarch64"
         "-mabi=lp64d"
       ];
-      # clang has it for x86, arm and riscv only
+      # clang only supports it on x86, arm and riscv
       hardening.zerocallusedregs = false;
       interp.glibc = "ld-linux-loongarch-lp64d.so.1";
     };
-    # POWER9 and later, little endian, ELFv2, IEEE long double (what current distros ship)
+    # POWER9 and later, little endian, ELFv2, IEEE long double, as current distributions ship it
     powerpc64le = {
       names = {
         kernel = "powerpc";
@@ -119,8 +117,8 @@ let
         qemu = "ppc64le";
         openssl = "linux-ppc64le";
       };
-      # clang defaults to the IBM long double unless built with PPC_LINUX_DEFAULT_IEEELONGDOUBLE,
-      # and warns about -mabi= unless it finds a glibc >= 2.32 at /lib64/ld64.so.2
+      # clang defaults to the IBM long double unless built with PPC_LINUX_DEFAULT_IEEELONGDOUBLE. It also warns
+      # about -mabi= unless there is a glibc >= 2.32 at /lib64/ld64.so.2
       march = [
         "-mcpu=power9"
         "-mabi=ieeelongdouble"
@@ -157,13 +155,13 @@ let
         meson = null;
         qemu = null;
         gyp = null;
-        clang = null; # apple triples say arm64
+        clang = null; # for Apple triples
         openssl = null;
       };
       name = "${cpu}-linux";
-      # three spellings of one platform, named by consumer: clang -target, configure --host
-      # (config.sub), rustc/cargo. They coincide on linux and diverge on macos (arm64-apple-macos14
-      # vs aarch64-apple-darwin), so there is no plain `triple` to reach for
+      # One platform has three spellings: clang's -target, configure's --host (config.sub), and rustc's. They
+      # are equal on linux but not on macos (arm64-apple-macos14, aarch64-apple-darwin), so there is no plain
+      # `triple`
       clangTarget = "${cpu}-unknown-linux-${
         {
           glibc = "gnu";
@@ -173,14 +171,13 @@ let
       }";
       gnuTriple = clangTarget;
       rustTriple = "${names.rust}-unknown-linux-${if libc == "musl" then "musl" else "gnu"}";
-      opensslTarget = c.names.openssl or "linux64-${cpu}"; # its Configure's own table
+      opensslTarget = c.names.openssl or "linux64-${cpu}"; # names from the table in OpenSSL's Configure
       interp = if libc == "musl" then "ld-musl-${cpu}.so.1" else c.interp.glibc;
     };
-  # The non-Linux targets. PE and Mach-O find libraries beside the binary / by install name, so
-  # there is no interp and finish/launchers have nothing to do. macOS and msvc take libc, C++
-  # library and SDK as given (pkgs/ap/apple-sdk, pkgs/wi/windows-sdk); windows gnu is mingw-w64
-  # on UCRT with our libc++. `abi` tells the two windows apart, `posix` is what packages needing
-  # fork/signals/ttys ask for. `minos` is the deployment target.
+  # The targets other than linux. They have no program interpreter: PE finds libraries beside the binary, Mach-O
+  # by install name. macos and msvc use the vendor's libc, C++ library and SDK (pkgs/ap/apple-sdk,
+  # pkgs/wi/windows-sdk). windows-gnu is mingw-w64 on UCRT with our libc++. `abi` tells the two windows targets
+  # apart, `posix` stands for fork, signals and ttys, and `minos` is the oldest macOS supported
   given =
     cpu: o:
     let
@@ -241,7 +238,6 @@ let
 in
 rec {
   forSystem = system: libc: mk (builtins.head (builtins.split "-" system)) libc;
-  # every target platform by its name. glibc linux for all cpus, the rest as listed
   byName = builtins.listToAttrs (
     map
       (p: {
