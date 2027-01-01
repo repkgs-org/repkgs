@@ -2,12 +2,12 @@
 #include <stdio.h>
 #include <unistd.h>
 
-int main(int argc, char **argv) {
-        if (argc < 3) {
-                fprintf(stderr, "usage: exec-as FILE ARGV0 [ARG...]\n");
-                return 2;
-        }
-        execv(argv[1], argv + 2);
-        perror(argv[1]);
-        return 127;
+int main(int argc, char** argv) {
+  if (argc < 3) {
+    fprintf(stderr, "usage: exec-as FILE ARGV0 [ARG...]\n");
+    return 2;
+  }
+  execv(argv[1], argv + 2);
+  perror(argv[1]);
+  return 127;
 }

@@ -1,26 +1,16 @@
-# initdb and the server find their own files through the launchers in bin/
-#   nix-build tests/postgresql.nix
+# nix-build tests/postgresql.nix
 {
   system ? builtins.currentSystem,
 }:
 let
   set = import ../nix/set.nix { inherit system; };
-  seed = set.bootstrap.seed;
+  check = import ./check.nix {
+    inherit (set) bootstrap;
+    inherit system;
+  };
 in
-derivation {
-  name = "check-postgresql";
-  inherit system;
+check "postgresql" ./postgresql/test.luau {
   pkg = set.pkgs.postgresql;
-  # the unshare of the seed cannot map to another uid
+  # unshare from the seed cannot map to another uid
   util = set.pkgs.util-linux;
-  __contentAddressed = true;
-  outputHashMode = "recursive";
-  outputHashAlgo = "sha256";
-  PATH = "${seed}/bin";
-  builder = "${seed}/bin/nu";
-  args = [
-    "--no-config-file"
-    "--include-path=${./builder/lib}"
-    "${./postgresql/test.nu}"
-  ];
 }

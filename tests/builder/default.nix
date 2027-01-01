@@ -1,7 +1,6 @@
-# Builder behaviour: every directory here is a test. Its test.nu runs under the seed's nu with
-# builder/ and lib/ on the include path and $env.fixtures set to the directory. One with a
-# package.nix is first built as out-of-tree package test-<name> ($env.pkg, $env.debug), so each test
-# needs only its own toolchain. `nix-build tests/builder -A <name>`, `repkgs test` for all.
+# Tests of the builder, one directory each. builder/check.luau runs its test.luau with the directory as
+# `t.fixtures`. A package.nix in it is built first as test-<name> and passed as `t.pkg` and `t.debug`.
+# `nix-build tests/builder -A <name>` runs one, `repkgs test` all
 {
   system ? builtins.currentSystem,
   platform ? system,
@@ -16,13 +15,10 @@ let
     filter
     listToAttrs
     ;
-  dirs = removeAttrs (readDir ./.) [
-    "lib"
-    "default.nix"
-  ];
+  dirs = removeAttrs (readDir ./.) [ "default.nix" ];
   tests = mapAttrs (n: _: ./. + "/${n}") dirs;
   isPackage = n: pathExists (tests.${n} + "/package.nix");
-  # as test-<name>: a bare `go` would replace the set's go, which the go build system runs
+  # The prefix is needed because a package called `go` would replace the go that the go build system runs
   set = import ../../nix/set.nix {
     inherit system platform;
     packages = listToAttrs (
@@ -32,26 +28,16 @@ let
       }) (filter isPackage (attrNames tests))
     );
   };
-  seed = set.bootstrap.seed;
+  check = import ../check.nix {
+    inherit (set) bootstrap;
+    inherit system;
+  };
 in
 mapAttrs (
   name: dir:
-  derivation (
+  check name (dir + "/test.luau") (
     {
-      name = "check-${name}";
-      inherit system;
-      __contentAddressed = true;
-      outputHashMode = "recursive";
-      outputHashAlgo = "sha256";
-      PATH = "${seed}/bin";
       fixtures = dir;
-      builder = "${seed}/bin/nu";
-      # nu separates include dirs with \x1e
-      args = [
-        "--no-config-file"
-        "--include-path=${../../builder}${builtins.fromJSON "\"\\u001e\""}${./lib}"
-        "${dir}/test.nu"
-      ];
     }
     // (
       if isPackage name then

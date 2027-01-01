@@ -7,17 +7,20 @@ package {
     {
       name = "build";
       run = ''
-        mkdir $"($c.out)/bin" $"($c.out)/lib"
-        x cc -shared -fPIC lib.c -o $"($c.out)/lib/libhello.so"
-        x cc -c lib.c -o lib.o
-        x llvm-ar rc $"($c.out)/lib/libhello.a" lib.o
-        x cc main.c $"-L($c.out)/lib" -lhello -o $"($c.out)/bin/hello"
-        # what a wheel or bindist ships: DWARF, a build-id, no package note of ours
-        x cc -shared -fPIC -Wl,--package-metadata= lib.c -o $"($c.out)/lib/upstream.so"
-        ^ln -s $"($c.out)/lib/libhello.so" $"($c.out)/lib/libabs.so"
-        touch $"($c.out)/lib/libhello.la"
-        # a finished library copied from a dependency (rust-std does that): RUNPATH already $ORIGIN-relative
-        cp (files $"(dep-root zlib "copy a finished library")/lib/libz.so.*.*" | first) $"($c.out)/lib/libcopied.so"
+        local bin, lib = (b.out / "bin"):mkdir(), (b.out / "lib"):mkdir()
+        local shared = lib / "libhello.so"
+        b.run { "cc -shared -fPIC lib.c -o ?", shared }
+        b.run "cc -c lib.c -o lib.o"
+        b.run { "llvm-ar rc ?/libhello.a lib.o", lib }
+        b.run { "cc main.c -L? -lhello -o ?/hello", lib, bin }
+        -- Like a file from an upstream wheel or bindist: DWARF and a build-id, but no package note
+        b.run { "cc -shared -fPIC -Wl,--package-metadata= lib.c -o ?/upstream.so", lib }
+        local absolute, archive = lib / "libabs.so", lib / "libhello.la"
+        absolute:link(shared)
+        archive:write("")
+        -- rust-std copies finished libraries like this. Their RUNPATH is already relative to $ORIGIN
+        local zlib = core.dep_root(b, "zlib", "copy a finished library")
+        zlib:glob("lib/libz.so.*.*")[1]:copy(lib / "libcopied.so")
       '';
     }
   ];
