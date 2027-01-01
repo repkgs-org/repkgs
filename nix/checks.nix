@@ -1,9 +1,14 @@
-# What CI builds for one build machine: every supported package of the set as `pkg-<name>`
-# and per other platform as `<platform>-<name>`, separate test suites (tests.separate) as
-# `tests-<name>`, tests/builder as `builder-*`, treefmt and the
-# seed. x86_64-windows-msvc is not in the default list: the SDK under its toolchain is unfree
-# and stays out of the public cache. flake.nix maps this over its systems as `checks`;
-# `nix-build nix/checks.nix` without flakes, `-A pkg-jq` for one.
+# What CI builds on one build machine. flake.nix exposes it as `checks`. Without flakes: `nix-build
+# nix/checks.nix -A pkg-jq`
+#
+#   pkg-<name>         every supported package
+#   <platform>-<name>  the same, cross compiled
+#   tests-<name>       test suites with tests.separate
+#   builder-<name>     tests/builder
+#   <name>             tests/<name>.nix, and `phases`, `treefmt` and `seed`
+#
+# Not built: the msvc platforms, because their SDK is unfree and must stay out of the public cache, and
+# aarch64-macos and aarch64-windows-gnu
 {
   system ? builtins.currentSystem,
   nixpkgs ? import ./nixpkgs.nix,
@@ -25,22 +30,44 @@ let
     import ../default.nix {
       inherit system platform;
     };
-  # nix/package.nix decides `supported` per platform without forcing the derivation
   supported = set: lib.filterAttrs (_: p: p.supported) set;
   prefixed = prefix: lib.mapAttrs' (n: v: lib.nameValuePair "${prefix}${n}" v);
   forPlatform = p: prefixed (if p == system then "pkg-" else "${p}-") (supported (setFor p));
   separateTests = lib.concatMapAttrs (n: p: if p ? tests then { ${n} = p.tests; } else { }) (
     supported (setFor system)
   );
+  lints = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.unions [
+      ../lints/phases.luau
+      ../tools/cli.luau
+      (lib.fileset.fileFilter (f: f.hasExt "luau") ../builder)
+    ];
+  };
+  # tests/<name>.nix, except the helper check.nix
+  singleTests = lib.concatMapAttrs (
+    file: _:
+    let
+      name = lib.removeSuffix ".nix" file;
+    in
+    lib.optionalAttrs (name != file && name != "check") {
+      ${name} = import (../tests + "/${file}") { inherit system; };
+    }
+  ) (builtins.readDir ../tests);
 in
 lib.mergeAttrsList (map forPlatform platforms)
 // prefixed "tests-" separateTests
 // prefixed "builder-" (import ../tests/builder { inherit system; })
+// singleTests
 // {
-  openssl = import ../tests/openssl.nix { inherit system; };
-  libcap = import ../tests/libcap.nix { inherit system; };
-  uptrack = import ../tests/uptrack.nix { inherit system; };
-  postgresql = import ../tests/postgresql.nix { inherit system; };
+  phases = pkgs.runCommand "phases-check" {
+    nativeBuildInputs = [ (import ./luau.nix { inherit pkgs; }) ];
+    # A build cannot evaluate. Without the context it does not depend on the packages
+    specs = builtins.unsafeDiscardStringContext (
+      builtins.toJSON (import ../lints/phases.nix { inherit system; })
+    );
+    passAsFile = [ "specs" ];
+  } "cd ${lints} && luau-host lints/phases.luau --specs $specsPath && touch $out";
   treefmt =
     pkgs.runCommand "treefmt-check"
       {

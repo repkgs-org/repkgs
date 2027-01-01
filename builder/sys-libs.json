@@ -1,4 +1,22 @@
 {
+  "absent": [
+    "cairo",
+    "dbus",
+    "fontconfig",
+    "gpgme",
+    "hdf5",
+    "hiredis",
+    "imagemagick",
+    "jemalloc",
+    "libidn",
+    "libpcap",
+    "libpq",
+    "mariadb-connector-c",
+    "openldap",
+    "rocksdb",
+    "systemd",
+    "vips"
+  ],
   "cargo": {
     "openssl-sys": {
       "pkg": "openssl",

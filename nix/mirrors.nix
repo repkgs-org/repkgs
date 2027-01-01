@@ -1,5 +1,5 @@
-# Alternative hosts for source downloads, by URL prefix. nix/sources.nix hands the fetcher every
-# spelling of a url (`urls`), tried in order; sources.toml keeps naming the canonical one.
+# Alternative hosts for downloads, by URL prefix. The fetcher tries them in order, sources.toml only has the
+# canonical URL
 {
   "https://ftp.gnu.org/gnu/" = [
     "https://ftpmirror.gnu.org/"

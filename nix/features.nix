@@ -1,4 +1,4 @@
-# A package's `features`: knobs its package.nix declares and reads back as values.
+# A package's `features`: options that package.nix declares and whose values it reads back
 #
 #   features = {
 #     tls = { values = [ "openssl" "gnutls" "none" ]; default = "openssl"; doc = "TLS backend"; };
@@ -7,11 +7,10 @@
 #   };
 #   dependencies = on (features.tls != "none") [ pkgs.${features.tls} ];
 #
-# The type is the default's (bool, string, list, int), `values` limits a string or a list's
-# elements to a set. Resolved
-# once per package as default <- set-wide `features` argument (only names the package declares)
-# <- `overrides.<pkg>.features`. A name the package does not declare or a value of another type
-# is an error. The result is in the derivation (drv hash) and on it as `.features`.
+# The default gives the type (bool, string, list or int). `values` limits a string, or each element of a list.
+# `overrides.<pkg>.features` wins over the set-wide `features`, which wins over the default. A value of the
+# wrong type is an error, and so is an unknown name in `overrides`. An unknown name in the set-wide `features`
+# is ignored
 let
   inherit (builtins)
     all
@@ -38,7 +37,8 @@ let
     ) given;
 in
 {
-  # decl: the package's `features` field ({} when absent). global: the set's. local: overrides.<pkg>.features
+  # `decl` is the package's declaration, `global` the set-wide values, `local` the ones from
+  # overrides.<pkg>.features
   resolve =
     pkg: decl: global: local:
     let

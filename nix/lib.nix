@@ -1,7 +1,6 @@
-# Helpers for package.nix and nix/*.nix, injected as `lib` (`on` and `when` also on their own).
-# Names say what comes out, one name per idea, data argument last. A function joins this file
-# when a third call site wants it; until then it is a `let` where it is used. Not for code that
-# runs once per package in nix/package.nix: a call costs thunks an inline `if` does not.
+# Helpers for package.nix and nix/*.nix, passed as `lib` (`on` and `when` also by themselves). Add a function
+# here when a third place needs it. Do not use them in code that runs once per package in nix/package.nix, where
+# a call costs thunks that an inline `if` does not
 let
   inherit (builtins)
     concatStringsSep
@@ -9,8 +8,8 @@ let
     ;
 in
 rec {
-  # `++ on platform.cross [ buildPkgs.x ]`, `// on cond { … }`: the value when the condition
-  # holds, else the empty list or set. Contents stay lazy; not for strings, which have none
+  # `++ on platform.cross [ buildPkgs.x ]` or `// on cond { … }`: the value if the condition holds, else an
+  # empty list or set. Not for strings
   on =
     cond: v:
     if cond then
@@ -19,14 +18,13 @@ rec {
       { }
     else
       [ ];
-  # `POLLER = when (platform.os == "windows") "epoll"` in `cmake.defs` / `meson.defs`: the value when
-  # the condition holds, else null, a definition that is not passed. Not part of `on`, which looks at
-  # the value: `when platform.cross "${buildPkgs.zig}/bin/zig"` in zig itself would not terminate
+  # `POLLER = when (platform.os == "windows") "epoll"` in `cmake.defs` or `meson.defs`: null leaves the
+  # definition out. `on` cannot do this because it evaluates the value, and `when platform.cross
+  # "${buildPkgs.zig}/bin/zig"` inside zig would then recurse forever
   when = cond: v: if cond then v else null;
-  # `per platform.os { linux = "linux"; macos = "macosx"; default = null; }`: the entry for
-  # `key`, else `default`, else an error naming the key
+  # `per platform.os { linux = "linux"; macos = "macosx"; default = null; }` picks the entry for `key`
   per = key: table: table.${key} or table.default or (throw "no entry for ${key}");
-  # space separated is `toString list`
+  # For spaces, `toString list` is enough
   join = concatStringsSep;
   lines = join "\n";
 }
