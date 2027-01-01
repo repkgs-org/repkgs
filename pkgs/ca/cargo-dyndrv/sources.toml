@@ -1,0 +1,18 @@
+[upstream]
+purl = "pkg:github/obsidiansystems/cargo-dyndrv"
+
+# the cargo-parity branch, with the fixes of dyndrv-names-and-paths
+[[source]]
+key = "default"
+url = "https://github.com/obsidiansystems/cargo-dyndrv/archive/{commit}.tar.gz"
+hash = "sha256-TjAKLaHpbCcYU5oonUuaeX8C1UzcGrALUI8kL+8rQ8A="
+
+# the commit Cargo.lock pins for the harmonia crates (`windows-client`, which builds on Windows)
+[[source]]
+key = "harmonia"
+url = "https://github.com/obsidiansystems/harmonia/archive/fab48ca9da9821fecbaeca0532a0bb97fd646b7d.tar.gz"
+hash = "sha256-MsLZtNcJQihI2tJHir5oKVvl4OYec4n+Fz2iUnRfIE4="
+
+[pin]
+version = "0.1.0-unstable-2026-12-17"
+commit = "d9a878cd730cdd235b76b880186c5ad49fdf9984"
