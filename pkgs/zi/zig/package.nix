@@ -34,7 +34,7 @@ package {
     # our glibc's version: zig's default (2.28) stubs lack symbols our headers use (__isoc23_*)
     ZIG_TARGET_TRIPLE = when platform.cross "${platform.cpu}-linux-gnu.${glibc.pin.version}";
     ZIG_USE_LLVM_CONFIG = when platform.cross true;
-    CMAKE_PROGRAM_PATH = when platform.cross "${pkgs.llvm21}/host";
+    CMAKE_PROGRAM_PATH = when platform.cross "${pkgs.llvm21}/libexec";
     ZIG_STATIC_ZLIB = when platform.cross true;
     ZIG_STATIC_ZSTD = when platform.cross true;
   };

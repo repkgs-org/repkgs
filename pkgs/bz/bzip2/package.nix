@@ -25,4 +25,14 @@ package {
     "bzip2"
     "bzip2recover"
   ];
+  # the Makefile knows only $(PREFIX)/man
+  phases.after."make.install" = [
+    {
+      name = "man";
+      run = ''
+        mkdir $"($c.out)/share"
+        mv $"($c.out)/man" $"($c.out)/share/man"
+      '';
+    }
+  ];
 }

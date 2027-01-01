@@ -32,6 +32,7 @@ variant pkgs.cmake-bootstrap {
     tool = buildPkgs.cmake-bootstrap;
     defs = {
       BUILD_TESTING = false;
+      CMAKE_DOC_DIR = "share/doc/cmake"; # the default is doc/ at the root
       CMAKE_USE_OPENSSL = false;
       CMAKE_USE_SYSTEM_LIBRARY_BZIP2 = has pkgs.bzip2;
       CMAKE_USE_SYSTEM_LIBRARY_CPPDAP = has pkgs.cppdap;

@@ -17,7 +17,7 @@ export def --env main [
   }
   ^chmod -R u+rwX $c.out # what follows reads every file, and some install -m 0111 (sudo)
   let inv = (prune $c.out (inventory $c.out))
-  layout-check $c.out
+  layout-check $c.out ($c.spec.rootEntries? | default [])
   # installed copies of source scripts carry the build env's path from prepare: not a dependency
   fix-shebangs $c.out $c.njobs --undo
   mkdir (attrs).outputs.debug
@@ -163,10 +163,18 @@ export def prune [out: path, inv: table]: nothing -> table {
   $inv | where rel not-in $junk.rel | update rel {|e| if $e.rel in $gz.rel { $e.rel | str replace -r '\.gz$' "" } else { $e.rel } } | update path {|e| $"($out)/($e.rel)" }
 }
 
-# lib/ and bin/ only
-export def layout-check [out: path]: nothing -> nothing {
-  for d in [lib64 sbin] {
-    if ($"($out)/($d)" | path exists) { error make {msg: $"($d)/ in output: configure with --libdir/--sbindir so it installs into lib/ and bin/"} }
+# The root of an output holds only these folders, so that packages can be merged into one tree
+# (`nix profile`, buildEnv, a sysroot) and nothing lands beside them by accident. `rootEntries` of
+# the package names what else it must have there, true: anything
+const ROOT = [bin lib libexec share etc include nix-support]
+export def layout-check [out: path, allowed: any = []]: nothing -> nothing {
+  if $allowed == true { return }
+  let stray = (ls -a $out | get name | path basename | where {|n| $n not-in $ROOT and $n not-in $allowed })
+  if ($stray | is-not-empty) {
+    let hint = (if ($stray | any { $in in [lib64 sbin] }) { "configure with --libdir/--sbindir so it installs into lib/ and bin/" } else {
+      "install below share/ or lib/, or declare it with rootEntries in package.nix"
+    })
+    error make {msg: $"($stray | str join ', ') at the root of the output, which holds only ($ROOT | str join ', '): ($hint)"}
   }
 }
 

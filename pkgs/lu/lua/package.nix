@@ -32,6 +32,7 @@ package {
     flags = [
       "MYCFLAGS=-fPIC"
       "INSTALL_TOP=$(prefix)"
+      "INSTALL_MAN=$(prefix)/share/man/man1"
     ];
     testTarget = [ "test" ];
     inherit programs;

@@ -16,6 +16,13 @@ package {
     "go.env"
     "VERSION"
   ];
+  # GOROOT as upstream ships it, only go is built with it
+  rootEntries = [
+    "pkg"
+    "src"
+    "go.env"
+    "VERSION"
+  ];
   bin = [ "go" ];
   tests.version = "version";
   exports = false;

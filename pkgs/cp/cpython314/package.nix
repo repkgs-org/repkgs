@@ -92,6 +92,8 @@ let
     ];
     buildDependencies = on platform.cross [ buildPkgs.cpython ];
     bin = [ (if msvc then "python" else "python3") ];
+    # msvc: the installer's tree, python.exe and its DLLs at the root beside DLLs\, Lib\ and libs\
+    rootEntries = lib.when msvc true;
     # bin/ is where finish.nu looks; the Windows layout has python.exe at the root
     links = lib.on msvc { "bin/python" = "python"; };
   };
