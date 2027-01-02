@@ -6,7 +6,7 @@ nixpkgs.
 
 - **One toolchain.** A single LLVM (clang, lld, compiler-rt, libc++) targets every platform.
   Cross compiling is `--argstr platform riscv64-linux`, not a second compiler.
-- **Relocatable outputs.** Binaries find their libraries relative to themselves. A store path
+- **Relocatable outputs.** Binaries find their libraries relative to themselves. A closure
   copied elsewhere still runs, and upstream prebuilt binaries get the same treatment.
 - **Nushell builders.** No bash, no setup hooks, no string-typed phases. A build system is a
   small nu module with `configure`, `build`, `test` and `install` phases.
