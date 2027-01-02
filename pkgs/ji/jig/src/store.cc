@@ -1,5 +1,7 @@
 #include "store.h"
 
+#include <fcntl.h>
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -12,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "archive.h"
 #include "base.h"
 
 namespace jig {
@@ -19,6 +22,10 @@ namespace jig {
 namespace {
 // what may follow a store root in a depfile, response file or config text
 constexpr std::string_view kPathEnds = " \t\n\\:\"';,)]}>";
+// a masked root found at text[..end) is the whole root: "*-zlib" is not the start of "*-zlib-ng"
+auto EndsRoot(std::string_view text, size_t end) -> bool {
+  return end >= text.size() || text.at(end) == '/' || kPathEnds.contains(text.at(end));
+}
 }  // namespace
 
 auto Store::Get() -> Store& {
@@ -38,8 +45,14 @@ Store::Store() : by_content_(Env("JIG_STORE_IDENTITY", "path") == "content"), ou
   roots.push_back(out_);
   for (std::string& root : roots) {
     root.resize(std::min(root.size(), root.find('/', dir_.size() + 1)));  // <store>/<hash-name>[/…]
-    if (std::string masked = MaskHashes(root); masked != root) {
-      masked_to_real_.emplace(std::move(masked), std::move(root));
+    std::string masked = MaskHashes(root);
+    if (masked == root || ambiguous_.contains(masked)) {
+      continue;
+    }
+    // one root listed twice is still one root
+    if (const auto [known, added] = masked_to_real_.try_emplace(masked, root); !added && known->second != root) {
+      masked_to_real_.erase(known);
+      ambiguous_.insert(std::move(masked));
     }
   }
 }
@@ -173,7 +186,7 @@ auto Store::ResolveAll(std::string text) const -> std::string {
     // whole root only: "*-zlib" must not eat "*-zlib-ng"
     for (size_t pos = 0; (pos = text.find(masked, pos)) != std::string::npos;) {
       const size_t end = pos + masked.size();
-      if (end < text.size() && text.at(end) != '/' && !kPathEnds.contains(text.at(end))) {
+      if (!EndsRoot(text, end)) {
         pos = end;
         continue;
       }
@@ -182,6 +195,17 @@ auto Store::ResolveAll(std::string text) const -> std::string {
     }
   }
   return text;
+}
+
+auto Store::AmbiguousRoot(std::string_view masked_text) const -> std::optional<std::string> {
+  for (const std::string& masked : ambiguous_) {
+    for (size_t pos = 0; (pos = masked_text.find(masked, pos)) != std::string_view::npos; pos += masked.size()) {
+      if (EndsRoot(masked_text, pos + masked.size())) {
+        return masked;
+      }
+    }
+  }
+  return std::nullopt;
 }
 
 auto Store::ToolId(const std::string& path) const -> std::string {
@@ -201,19 +225,63 @@ void Store::RememberIdentity(const std::string& path, std::string identity) {
   known_ids_.insert_or_assign(path, std::move(identity));
 }
 
+namespace {
+auto IsThinArchive(const std::string& path) -> bool {
+  const UniqueFd file(::open(path.c_str(), O_RDONLY | O_CLOEXEC));  // NOLINT(cppcoreguidelines-pro-type-vararg)
+  return file.valid() && ReadAt(file.get(), 0, kThinMagic.size()) == kThinMagic;
+}
+}  // namespace
+
 auto Store::InputId(const std::string& path) const -> std::optional<std::string> {
   if (IsStorePath(path) && !by_content_) {
     return "S:" + path;
   }
-  if (const auto known = known_ids_.find(path); known != known_ids_.end()) {
+  // the daemon hashes a store file's bytes: not enough for a thin archive (one installed with its
+  // members). Only *.a is looked at, so a header costs no extra open; a store thin archive by
+  // another name keeps the daemon's bytes-only identity (its members are in the store too)
+  if (const auto known = known_ids_.find(path);
+      known != known_ids_.end() && !(path.ends_with(".a") && IsThinArchive(path))) {
     return known->second;
   }
   std::optional<std::string> content = ReadFile(path);
   if (!content) {
     return std::nullopt;
   }
+  const bool thin = content->starts_with(kThinMagic);
+  std::string own = ContentId(path, std::move(*content));
+  return thin ? ThinArchiveId(path, own) : own;
+}
+
+auto Store::ContentId(const std::string& path, std::string content) const -> std::string {
   // build tree files (config.h) are where the own prefix gets written down
-  return "C:" + HashOf(IsStorePath(path) ? *content : MaskOut(std::move(*content))).hex();
+  return "C:" + HashOf(IsStorePath(path) ? content : MaskOut(std::move(content))).hex();
+}
+
+// A thin archive (meson's internal static libraries, llvm-ar csrDT) holds member names, sizes and
+// the symbol table: a member that changes and keeps its size and symbols leaves its bytes as they
+// were, and lld's depfile names the archive, not the members. So its identity is its bytes plus
+// each member's name and bytes, in archive order. A member the linker would not find, a member
+// that is a thin archive itself (llvm-ar flattens those), or a header cut short is
+// no identity: as an argument the link runs uncached, in lld's depfile the manifest is incomplete
+// and not stored (BuildManifest), and a stored manifest that holds the archive misses. Cost: each
+// member is read whole, once per InputId (45 MB in 1500 members: 59 ms, as one regular archive 39 ms)
+auto Store::ThinArchiveId(const std::string& path, const std::string& own) const -> std::optional<std::string> {
+  const UniqueFd file(::open(path.c_str(), O_RDONLY | O_CLOEXEC));  // NOLINT(cppcoreguidelines-pro-type-vararg)
+  const std::optional<ArListing> listing = file.valid() ? ListArchive(file.get()) : std::nullopt;
+  if (!listing || !listing->thin || !listing->complete) {
+    return std::nullopt;
+  }
+  Hasher hasher;
+  hasher.Field(own);
+  for (const ArMember& member : listing->members) {
+    const std::string on_disk = ThinMemberPath(path, member.name).string();
+    std::optional<std::string> bytes = ReadFile(on_disk);
+    if (!bytes || bytes->starts_with(kThinMagic)) {
+      return std::nullopt;
+    }
+    hasher.Field(Key(member.name)).Field(ContentId(on_disk, std::move(*bytes)));
+  }
+  return "T:" + hasher.Finish().hex();
 }
 
 }  // namespace jig

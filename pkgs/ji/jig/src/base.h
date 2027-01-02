@@ -57,7 +57,6 @@ auto ExpandResponseFiles(std::span<const std::string> args) -> std::vector<std::
 auto Split(std::string_view text, char sep, bool keep_empty = false) -> std::vector<std::string>;
 auto Join(std::span<const std::string> parts, std::string_view sep) -> std::string;
 auto Trim(std::string_view text) -> std::string_view;
-auto ReplaceAll(std::string text, std::string_view from, std::string_view replacement) -> std::string;
 constexpr int kDecimal = 10;
 auto ParseUint(std::string_view text, int base = kDecimal) -> std::optional<std::uint64_t>;
 

@@ -225,16 +225,6 @@ auto Trim(std::string_view text) -> std::string_view {
   return text;
 }
 
-auto ReplaceAll(std::string text, std::string_view from, std::string_view replacement) -> std::string {
-  if (from.empty()) {
-    return text;
-  }
-  for (size_t pos = 0; (pos = text.find(from, pos)) != std::string::npos; pos += replacement.size()) {
-    text.replace(pos, from.size(), replacement);
-  }
-  return text;
-}
-
 auto ParseUint(std::string_view text, int base) -> std::optional<std::uint64_t> {
   text = Trim(text);
   std::uint64_t value = 0;

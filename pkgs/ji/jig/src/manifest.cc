@@ -1,6 +1,7 @@
 #include "manifest.h"
 
 #include <cstddef>
+#include <cstdlib>
 #include <expected>
 #include <filesystem>
 #include <format>
@@ -65,8 +66,8 @@ namespace {
 
 struct Entry {
   std::string path;  // in this build's store roots, "" when the build lacks the root
-  std::string line;  // as stored: "<masked path>\t<identity>" or "!<masked path>"
-  size_t tab = 0;    // npos for a "!" line
+  std::string line;  // as stored, see manifest.h
+  size_t tab = 0;    // npos when the line is no input
 };
 
 auto ParseManifest(std::string_view text) -> std::vector<Entry> {
@@ -79,9 +80,22 @@ auto ParseManifest(std::string_view text) -> std::vector<Entry> {
     } else if (const size_t tab = line.find('\t'); tab != std::string::npos) {
       std::string path = store.Resolve(line.substr(0, tab)).value_or("");
       entries.push_back({.path = std::move(path), .line = std::move(line), .tab = tab});
+    } else if (line.starts_with('$')) {
+      entries.push_back({.path = "", .line = std::move(line), .tab = std::string::npos});
     }
   }
   return entries;
+}
+
+// Store hashes in the value count, because the artifact contains them and a hit does not rewrite them.
+// The crate's own directory is the exception: the request key masks it too
+auto EnvLine(const std::string& name) -> std::string {
+  const char* value = std::getenv(name.c_str());  // NOLINT(concurrency-mt-unsafe): single-threaded
+  if (value == nullptr) {
+    return "$" + name;
+  }
+  const bool crate_dir = name == "CARGO_MANIFEST_DIR" || name == "CARGO_MANIFEST_PATH";
+  return std::format("${}={}", name, HashOf(crate_dir ? Store::Get().MaskForReplay(value) : value).hex());
 }
 
 auto Exists(const std::string& path) -> bool {
@@ -108,10 +122,12 @@ void PrefetchIdentities(CacheClient& cache, std::span<const std::string> paths) 
 }
 
 auto BuildManifest(CacheClient& cache, const RequestKey& request_key, std::span<const std::string> inputs,
-                   std::string_view primary_source, std::span<const std::string> absent) -> Manifest {
+                   std::string_view primary_source, std::span<const std::string> absent,
+                   std::span<const std::string> env) -> Manifest {
   const Store& store = Store::Get();
   PrefetchIdentities(cache, inputs);
   std::string text;
+  bool complete = true;
   Hasher hasher;
   hasher.Field(request_key.text());
   const auto add = [&](const std::string& line) -> void {
@@ -124,6 +140,8 @@ auto BuildManifest(CacheClient& cache, const RequestKey& request_key, std::span<
     }
     if (const std::optional<std::string> identity = store.InputId(path)) {
       add(std::format("{}\t{}", store.Key(path), *identity));
+    } else if (Exists(path)) {
+      complete = false;
     }
   }
   // store paths stay absent; what exists by now the compiler wrote itself (-o, -MF)
@@ -136,7 +154,10 @@ auto BuildManifest(CacheClient& cache, const RequestKey& request_key, std::span<
       add(key);
     }
   }
-  return Manifest{.text = std::move(text), .result_key = ResultKey(hasher.Finish())};
+  for (const std::string& name : env) {
+    add(EnvLine(name));
+  }
+  return Manifest{.text = std::move(text), .result_key = ResultKey(hasher.Finish()), .complete = complete};
 }
 
 auto ValidateManifest(CacheClient& cache, const RequestKey& request_key, std::string_view manifest_text)
@@ -146,7 +167,12 @@ auto ValidateManifest(CacheClient& cache, const RequestKey& request_key, std::st
   std::vector<std::string> paths;
   paths.reserve(entries.size());
   for (const Entry& entry : entries) {
-    if (entry.tab != std::string::npos) {
+    // the entry's path could be either of two roots of this build: a miss, whatever it holds
+    const bool absent = entry.tab == std::string::npos;
+    if (const auto root = store.AmbiguousRoot(std::string_view(entry.line).substr(absent ? 1 : 0, entry.tab))) {
+      return std::unexpected("ambiguous-root:" + *root);
+    }
+    if (!absent) {
       paths.push_back(entry.path);
     }
   }
@@ -154,7 +180,12 @@ auto ValidateManifest(CacheClient& cache, const RequestKey& request_key, std::st
   Hasher hasher;
   hasher.Field(request_key.text());
   for (const Entry& entry : entries) {
-    if (entry.tab == std::string::npos) {
+    if (entry.line.starts_with('$') && entry.tab == std::string::npos) {
+      const std::string name = entry.line.substr(1, entry.line.find('=') - 1);
+      if (entry.line != EnvLine(name)) {
+        return std::unexpected("env-changed:" + name);
+      }
+    } else if (entry.tab == std::string::npos) {
       if (Exists(entry.path)) {
         return std::unexpected("appeared:" + entry.line.substr(1));
       }
